@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package qunerve.broker.v1;
+
+option go_package = "github.com/qunerve/qunerve/api/broker/v1;brokerv1";
+
+// BrokerControl is the owner-only local control socket exposed by the broker
+// child. It supports launch-identity handshakes, readiness status,
+// resource-state transitions, and graceful shutdown. The socket path and its
+// parent directory are owner-only; Identity below matches one launch against
+// another, but is not an authentication secret or bearer capability.
+// Authorization comes from the local filesystem boundary around the socket.
+service BrokerControl {
+  // Handshake confirms this socket is answering for the exact launch a
+  // caller expects, returning this process's own identity for the
+  // caller to compare against what it separately recorded.
+  rpc Handshake(HandshakeRequest) returns (HandshakeResponse);
+
+  // Status reports the full readiness state: process, NATS, JetStream,
+  // and resource bootstrap. Read-only, no side effects.
+  rpc Status(StatusRequest) returns (StatusResponse);
+
+  // SetResourcesState transitions the resource-bootstrap field. Only the
+  // parent CLI orchestrating startup calls this, after it has independently
+  // verified and provisioned every required resource. This RPC does not
+  // provision anything itself.
+  rpc SetResourcesState(SetResourcesStateRequest) returns (SetResourcesStateResponse);
+
+  // Shutdown requests a graceful stop. The child calls Shutdown()
+  // exactly once and then WaitForShutdown() before exiting; this RPC
+  // only signals that request, it does not block until the process has
+  // actually exited.
+  rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);
+}
+
+// Identity is included in every request and response. It carries the
+// registered service kind, PID, launch identifier, configuration digest, and
+// deployment security identity needed to match one launch against another.
+// It is process identity, never an authentication secret or bearer
+// capability.
+message Identity {
+  string service_kind = 1;
+  int32 pid = 2;
+  string launch_identifier = 3;
+  string config_digest = 4;
+  string deployment_security_identity = 5;
+}
+
+enum ProcessState {
+  PROCESS_STATE_UNSPECIFIED = 0;
+  PROCESS_STATE_RUNNING = 1;
+  PROCESS_STATE_STOPPED = 2;
+}
+
+enum NATSState {
+  NATS_STATE_UNSPECIFIED = 0;
+  NATS_STATE_STARTING = 1;
+  NATS_STATE_READY = 2;
+  NATS_STATE_UNAVAILABLE = 3;
+}
+
+enum JetStreamState {
+  JETSTREAM_STATE_UNSPECIFIED = 0;
+  JETSTREAM_STATE_READY = 1;
+  JETSTREAM_STATE_UNAVAILABLE = 2;
+}
+
+enum ResourcesState {
+  RESOURCES_STATE_UNSPECIFIED = 0;
+  RESOURCES_STATE_PENDING = 1;
+  RESOURCES_STATE_READY = 2;
+  RESOURCES_STATE_FAILED = 3;
+}
+
+// Every request below carries the Identity the caller expects to find on
+// the other end. The server rejects a request whose identity does not
+// match its own before performing the operation — including for
+// Handshake, whose entire purpose is that comparison — so a stale caller
+// dialing a socket a later launch has since reused (the path is stable;
+// what answers on it is not) is refused rather than silently reading or
+// mutating a launch it no longer recognizes.
+
+message HandshakeRequest {
+  Identity identity = 1;
+}
+
+message HandshakeResponse {
+  Identity identity = 1;
+}
+
+message StatusRequest {
+  Identity identity = 1;
+}
+
+message StatusResponse {
+  Identity identity = 1;
+  ProcessState process = 2;
+  NATSState nats = 3;
+  JetStreamState jetstream = 4;
+  ResourcesState resources = 5;
+}
+
+message SetResourcesStateRequest {
+  Identity identity = 1;
+  ResourcesState resources = 2;
+}
+
+message SetResourcesStateResponse {
+  Identity identity = 1;
+  ResourcesState resources = 2;
+}
+
+message ShutdownRequest {
+  Identity identity = 1;
+}
+
+message ShutdownResponse {
+  Identity identity = 1;
+}

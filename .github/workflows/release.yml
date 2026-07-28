@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Run tests
+        run: go test -count=1 ./...
+
+      - name: Collect third-party licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/licenses
+          go list -deps \
+            -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Version}}|{{.Dir}}{{end}}{{end}}' \
+            ./cmd/qunerve |
+            sort -u |
+            while IFS='|' read -r module version dir; do
+              safe_name="$(printf '%s@%s' "$module" "$version" | tr '/:' '__')"
+              license_file="$(find "$dir" -maxdepth 1 -type f \
+                \( -iname 'LICENSE' -o -iname 'LICENSE.txt' \
+                -o -iname 'LICENSE.md' -o -iname 'COPYING' \) \
+                -print -quit)"
+              if [[ -z "$license_file" ]]; then
+                echo "missing license file for $module $version" >&2
+                exit 1
+              fi
+              cp "$license_file" "dist/licenses/${safe_name}.LICENSE"
+
+              notice_file="$(find "$dir" -maxdepth 1 -type f \
+                \( -iname 'NOTICE' -o -iname 'NOTICE.txt' \
+                -o -iname 'NOTICE.md' \) -print -quit)"
+              if [[ -n "$notice_file" ]]; then
+                cp "$notice_file" "dist/licenses/${safe_name}.NOTICE"
+              fi
+            done
+
+      - name: Build archives
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            name="qunerve_${VERSION}_${os}_${arch}"
+            stage="dist/${name}"
+            mkdir -p "$stage/licenses"
+
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -trimpath \
+              -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" \
+              -o "$stage/qunerve" ./cmd/qunerve
+
+            cp README.md LICENSE NOTICE THIRD_PARTY_NOTICES.md "$stage/"
+            cp dist/licenses/* "$stage/licenses/"
+            tar -C dist -czf "dist/${name}.tar.gz" "$name"
+            rm -rf "$stage"
+          done
+
+          sha256sum dist/*.tar.gz > dist/checksums.txt
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${GITHUB_REF_NAME}"
+          dist/*.tar.gz
+          dist/checksums.txt
+          --verify-tag
+          --generate-notes
+          --title "${GITHUB_REF_NAME}"
