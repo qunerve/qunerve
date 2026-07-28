@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Usage and design questions
+    url: https://github.com/qunerve/qunerve/discussions
+    about: Ask questions and discuss designs before proposing broad changes.
+  - name: Security vulnerability
+    url: https://github.com/qunerve/qunerve/security/advisories/new
+    about: Report suspected vulnerabilities privately.

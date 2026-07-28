@@ -1,0 +1,44 @@
+name: Focused enhancement
+description: Propose a narrowly scoped improvement to existing Qunerve behavior.
+title: "proposal: "
+labels: [enhancement, needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What concrete user problem cannot be solved well today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Describe the behavior, not only an implementation.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing workarounds or smaller approaches you considered.
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Compatibility and architecture impact
+      description: Expected API, configuration, dependency, security, or migration impact.
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: I understand Qunerve is pre-1.0 and intentionally keeps its runtime scope narrow.
+          required: true
+        - label: I searched existing issues and discussions for this proposal.
+          required: true

@@ -1,0 +1,67 @@
+name: Bug report
+description: Report a reproducible Qunerve defect.
+title: "bug: "
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities here. Use the private reporting
+        process in SECURITY.md.
+
+  - type: input
+    id: version
+    attributes:
+      label: Qunerve version
+      description: Output from `qunerve version`, or the commit hash.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, architecture, and Go version.
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed behavior
+      description: What happened, including the complete error with secrets removed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide the smallest command sequence or repository that reproduces the issue.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Relevant configuration, logs, or suspected cause with all secrets removed.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I removed credentials, private keys, tokens, and private operational data.
+          required: true
+        - label: I searched existing issues for the same defect.
+          required: true

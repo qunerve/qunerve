@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package qunerve.peering.v1;
+
+option go_package = "github.com/qunerve/qunerve/api/peering/v1;peeringv1";
+
+// QunervePeering is the sidecar-to-sidecar wire protocol. It is served
+// ONLY on the network-facing peering listener and is disjoint from the
+// app-facing QunerveRuntime API: a remote sidecar can never reach the
+// local SDK surface through this service.
+//
+// v1 is unauthenticated cleartext HTTP/2 (h2c), restricted to trusted
+// networks unless mutual TLS is configured, without changing this
+// contract.
+service QunervePeering {
+  // Invoke forwards one unary RPC to the peer, which delivers it to its
+  // locally registered application (engine DispatchLocal).
+  rpc Invoke(PeerInvokeRequest) returns (PeerInvokeResponse);
+
+  // Control is the single long-lived session stream. The
+  // first message in EACH direction MUST be a Hello; the session is not
+  // established until both sides have accepted it. After Hello, either
+  // side sends Update and Withdraw messages at will.
+  rpc Control(stream ControlMessage) returns (stream ControlMessage);
+
+  // Method number 3 is reserved for a future bidirectional OpenStream once
+  // the SDK gains a streaming invocation API.
+}
+
+message PeerInvokeRequest {
+  // invocation_id is stable per invocation: assigned once by the calling
+  // sidecar and preserved across any path, supporting the at-most-once
+  // contract and trace correlation.
+  string invocation_id = 1;
+  string service_name = 2;
+  string method = 3;
+  bytes payload = 4;
+  map<string, string> metadata = 5; // Tracing context, correlation IDs
+}
+
+message PeerInvokeResponse {
+  bytes payload = 1;
+  map<string, string> metadata = 2;
+}
+
+message ControlMessage {
+  oneof kind {
+    Hello hello = 1;
+    Update update = 2;
+    Withdraw withdraw = 3;
+  }
+}
+
+// Hello negotiates the session: version and capabilities cannot ride the
+// transport handshake because v1 is cleartext h2c.
+message Hello {
+  // protocol_version is the peering protocol major version; a peer that
+  // does not speak it rejects the session.
+  uint32 protocol_version = 1;
+  // node_id is the sender's stable node identity from the registry. It
+  // keys the session and drives collision resolution: when two nodes dial
+  // each other simultaneously, the connection dialed by the lexically
+  // lower node_id wins.
+  string node_id = 2;
+  // capabilities are feature flags for forward compatibility; unknown
+  // capabilities are ignored.
+  repeated string capabilities = 3;
+}
+
+// Update advertises a change in a locally hosted service instance.
+message Update {
+  string service_name = 1;
+  // instance_id identifies the exact process instance; route-table
+  // operations match on it, never on address.
+  string instance_id = 2;
+  // endpoint_generation increases monotonically each time the instance's
+  // endpoint changes; events for an older generation are discarded.
+  uint64 endpoint_generation = 3;
+  // active is false when the instance stops serving without draining the
+  // whole session (e.g., one app of several deregisters).
+  bool active = 4;
+  // load is an advisory pressure signal in [0,100]; 0 means unreported.
+  // Currently unused for routing; v1 ignores it.
+  uint32 load = 5;
+}
+
+// Withdraw announces the sender is draining: the receiver must route no
+// new calls to it and let in-flight streams finish.
+message Withdraw {
+  // drain_deadline_ms is how long the sender will wait for in-flight
+  // invocations before hard-closing, from the receiver's receipt of this
+  // message. Default 30000; never exceeds the platform's remaining
+  // shutdown grace.
+  uint64 drain_deadline_ms = 1;
+}

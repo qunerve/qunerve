@@ -1,0 +1,90 @@
+package qunerve
+
+import (
+	"context"
+	"errors"
+)
+
+// Sentinel errors — the idiomatic translation of the sidecar's canonical
+// gRPC status codes.
+var (
+	// ErrNotFound: GetState on a missing key.
+	ErrNotFound = errors.New("qunerve: state key not found")
+	// ErrConflict: SetState lost an optimistic-concurrency (CAS) race.
+	ErrConflict = errors.New("qunerve: state version conflict")
+	// ErrUnavailable: the broker is unreachable or no instance of the target
+	// service is registered.
+	ErrUnavailable = errors.New("qunerve: service unavailable")
+	// ErrInvalidArgument: malformed topic, key, or service name.
+	ErrInvalidArgument = errors.New("qunerve: invalid argument")
+)
+
+// HandlerError carries the remote handler's failure message from an Invoke.
+type HandlerError struct {
+	Message string
+}
+
+func (e *HandlerError) Error() string { return "qunerve: handler error: " + e.Message }
+
+// Invocation is an incoming synchronous request dispatched to a Serve handler.
+type Invocation struct {
+	Method   string
+	Payload  []byte
+	Metadata map[string]string
+}
+
+// InvocationHandler answers one invocation. A non-nil error is propagated to
+// the remote caller as a handler failure.
+type InvocationHandler func(ctx context.Context, inv Invocation) ([]byte, error)
+
+// Event is a delivered pub/sub message. Delivery is at-least-once — handlers
+// must be idempotent.
+type Event struct {
+	ID       string
+	Topic    string
+	Payload  []byte
+	Metadata map[string]string
+}
+
+// EventHandler processes one delivered event. Errors are returned to the
+// Subscribe caller for observability only: there is no application-level
+// ack, so an error does not trigger redelivery.
+type EventHandler func(ctx context.Context, ev Event) error
+
+// State is a versioned value from the distributed state store.
+type State struct {
+	Value   []byte
+	Version int64
+}
+
+// Client is the mode-agnostic Qunerve runtime interface. Implementations:
+// gRPC over UDS (package sidecar) and in-process (package embedded).
+type Client interface {
+	// Invoke synchronously calls a method on a registered service.
+	Invoke(ctx context.Context, service, method string, payload []byte, metadata map[string]string) ([]byte, map[string]string, error)
+
+	// Serve registers this application as service and dispatches incoming
+	// invocations to handler until ctx is cancelled or the runtime fails.
+	Serve(ctx context.Context, service string, handler InvocationHandler) error
+
+	// Publish writes an event to the durable stream, returning its message ID.
+	Publish(ctx context.Context, topic string, payload []byte, metadata map[string]string) (string, error)
+
+	// Subscribe streams events for topic to handler until ctx is cancelled.
+	// A non-empty consumerGroup load-balances across group members.
+	Subscribe(ctx context.Context, topic, consumerGroup string, handler EventHandler) error
+
+	// GetState returns the value and version for key, or ErrNotFound.
+	GetState(ctx context.Context, key string) (State, error)
+
+	// SetState writes key. expectedVersion enforces the optimistic lock
+	// (ErrConflict on a stale version); 0 skips the check. Returns the new
+	// version for chained CAS updates.
+	SetState(ctx context.Context, key string, value []byte, expectedVersion int64) (int64, error)
+
+	// DeleteState removes key; deleting a missing key succeeds.
+	DeleteState(ctx context.Context, key string) error
+
+	// Close releases the connection to the runtime.
+	Close() error
+}
