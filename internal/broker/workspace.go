@@ -15,13 +15,13 @@ import (
 
 	"github.com/nats-io/nats-server/v2/conf"
 
+	"github.com/qunerve/qunerve/internal/auth/layout"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
 )
 
 // Workspace is the path accessor for a project's own generated broker
 // artifacts — the `.qunerve/broker/` and `.qunerve/run/` trees —
-// mirroring internal/security/layout's Deployment accessor pattern on
+// mirroring internal/auth/layout's Deployment accessor pattern on
 // the domain side. It never resolves security material and performs no
 // I/O; it only names paths, the same way every other accessor in this
 // codebase's layout types does. Launch identifiers, PID tracking, and
@@ -140,7 +140,7 @@ func ConfigDigest(ws Workspace) (string, error) {
 // broker/keypair/server-key.pem or anything under a security domain's
 // authority/ subtree. Reissuing the operator, rebinding to a different
 // domain, replacing either account, or switching between security:
-// required and security: none each change this value, which is exactly
+// required and auth: none each change this value, which is exactly
 // what should make startup refuse to open existing data recorded under a
 // different identity instead of silently mixing the two.
 //
@@ -218,8 +218,8 @@ var ErrTrustStorageMismatch = errors.New("broker: stored JetStream data was reco
 // ws.SecurityIdentityPath() from this broker's last start, refusing to
 // proceed only when they disagree AND JetStream data already exists
 // under ws.JetStreamDir() — reissuing the operator, rebinding to a
-// different domain, or switching between security: required and
-// security: none each change the identity, and none of those should be
+// different domain, or switching between auth: required and
+// auth: none each change the identity, and none of those should be
 // allowed to silently open data a different, prior identity created.
 //
 // When no marker is recorded yet — a first-ever start, or JetStream data

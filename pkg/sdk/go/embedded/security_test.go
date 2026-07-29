@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
 )
 
 func mustReadFile(t *testing.T, path string) []byte {
@@ -36,7 +36,7 @@ func mustLoadCertPool(t *testing.T, path string) *x509.CertPool {
 }
 
 // decodeTestVerifier reads a PKIX PEM Ed25519 public key — the same shape
-// internal/security/identity.DecodeVerifier reads, duplicated here rather
+// internal/auth/identity.DecodeVerifier reads, duplicated here rather
 // than imported since this test has no other reason to touch that package.
 func decodeTestVerifier(data []byte) (ed25519.PublicKey, error) {
 	block, _ := pem.Decode(data)

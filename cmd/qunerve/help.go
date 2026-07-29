@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/qunerve/qunerve/cmd/qunerve/auth"
 	"github.com/qunerve/qunerve/cmd/qunerve/broker"
-	"github.com/qunerve/qunerve/cmd/qunerve/domain"
 	"github.com/qunerve/qunerve/cmd/qunerve/project"
+	"github.com/qunerve/qunerve/cmd/qunerve/setup"
 )
 
 // rootUsageHint is appended to an unrecognized top-level command — the
@@ -21,12 +22,13 @@ Usage:
   qunerve help <command>
 
 Commands:
-  security     Create and manage a security domain
-  deployment   Create or bind a deployment project
+  new          Ensure the named Qunerve directory has project/
+  init         Initialize the immediate current directory as a Qunerve directory
+  auth         Create and manage local auth
   sidecar      Declare and manage local sidecar processes
   broker       Manage the project's embedded NATS broker
   ctl          Validate and inspect an operator identity
-  status       Inspect project security resolution
+  status       Inspect project auth resolution
   version      Print version and build information
 
 Global options:
@@ -58,7 +60,7 @@ func printRootHelp(w io.Writer) {
 // case) return for an unrecognized first argument, so the two paths can
 // never drift into different wording for what is the same failure.
 func unknownTopLevelCommand(got string) error {
-	return fmt.Errorf("unknown subcommand %q (expected security, deployment, sidecar, broker, ctl, status, or version)\n%s",
+	return fmt.Errorf("unknown subcommand %q (expected new, init, auth, sidecar, broker, ctl, status, or version)\n%s",
 		got, rootUsageHint)
 }
 
@@ -97,10 +99,12 @@ func routeHelp(w io.Writer, path []string) error {
 		return nil
 	}
 	switch path[0] {
-	case "security":
-		return domain.Help(w, path[1:])
-	case "deployment":
-		return project.Help(w, path[1:])
+	case "new":
+		return setup.NewHelp(w)
+	case "init":
+		return setup.InitHelp(w)
+	case "auth":
+		return auth.Help(w, path[1:])
 	case "sidecar":
 		return project.SidecarHelp(w, path[1:])
 	case "ctl":

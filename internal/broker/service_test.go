@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 // freePort finds a TCP port that is unbound at the moment of the call, by
@@ -30,7 +30,7 @@ func freePort(t *testing.T) int {
 }
 
 // brokerKeypairPaths returns f's own broker server certificate and key
-// paths, read through internal/security/layout the same way production
+// paths, read through internal/auth/layout the same way production
 // code locates them — never hand-assembled, so a layout change would
 // break this the same way it would break the real path.
 func brokerKeypairPaths(t *testing.T, f projectFixture) (cert, key string) {

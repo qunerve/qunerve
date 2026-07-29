@@ -1,7 +1,7 @@
 GOPATH_BIN := $(shell go env GOPATH)/bin
 export PATH := $(GOPATH_BIN):$(PATH)
 
-.PHONY: all build proto test vet fmt-check engine-import-check sdk-import-check security-import-check coverage coverage-check clean
+.PHONY: all build proto test vet fmt-check engine-import-check sdk-import-check auth-import-check setup-import-check coverage coverage-check clean
 
 all: proto build test
 
@@ -51,26 +51,61 @@ engine-import-check:
 # that project-side commands never read authority material would rest on
 # reviewers noticing an import line.
 PROJECT_SIDE := ./cmd/qunerve/project/... ./internal/project/...
-DOMAIN_ONLY := github.com/qunerve/qunerve/internal/security/workspace|github.com/qunerve/qunerve/internal/security/identity
+DOMAIN_ONLY := github.com/qunerve/qunerve/internal/auth/workspace|github.com/qunerve/qunerve/internal/auth/identity
 
-security-import-check:
+auth-import-check:
 	@checked=0; \
 	for pkg in $(PROJECT_SIDE); do \
 		go list $$pkg >/dev/null 2>&1 || continue; \
 		checked=$$((checked+1)); \
-		deps=$$(go list -deps $$pkg) || { echo "security-import-check FAILED — cannot resolve $$pkg"; exit 1; }; \
+		deps=$$(go list -deps $$pkg) || { echo "auth-import-check FAILED — cannot resolve $$pkg"; exit 1; }; \
 		bad=$$(echo "$$deps" | grep -E '$(DOMAIN_ONLY)' || true); \
 		if [ -n "$$bad" ]; then \
-			echo "security-import-check FAILED — project-side package $$pkg reaches authority material:"; \
+			echo "auth-import-check FAILED — project-side package $$pkg reaches authority material:"; \
 			echo "$$bad"; exit 1; \
 		fi; \
 	done; \
 	if [ $$checked -eq 0 ]; then \
-		echo "security-import-check INACTIVE — no project-side packages exist yet (stages 4-5)."; \
+		echo "auth-import-check INACTIVE — no project-side packages exist yet (stages 4-5)."; \
 		echo "  This check guards nothing until they do; it is not a passing result."; \
 	else \
-		echo "security-import-check OK — $$checked project-side package tree(s) verified"; \
+		echo "auth-import-check OK — $$checked project-side package tree(s) verified"; \
 	fi
+
+# Local-root coordination: internal/localroot stages a common local Qunerve
+# root containing both project/ and, when local auth is used, auth/. That
+# is exactly the reach auth-import-check exists to keep out of
+# PROJECT_SIDE, so internal/localroot is the one explicit, privileged
+# exception for that boundary — it must actually reach both
+# internal/project and authority material (internal/auth/workspace),
+# and PROJECT_SIDE must not reach it, which would reopen the same hole
+# through a side door.
+#
+# This only re-asserts the exception against PROJECT_SIDE, the boundary
+# auth-import-check already names. It does not audit every production
+# package in the module, so it does not by itself prove internal/localroot
+# is the only package anywhere that reaches both dependencies — a new
+# package elsewhere importing both directly would not be caught here.
+SETUP_COORDINATOR := github.com/qunerve/qunerve/internal/localroot
+
+setup-import-check:
+	@deps=$$(go list -deps ./internal/localroot) || { echo 'setup-import-check FAILED — cannot resolve ./internal/localroot'; exit 1; }; \
+	missing=""; \
+	echo "$$deps" | grep -q 'github.com/qunerve/qunerve/internal/project' || missing="$$missing internal/project"; \
+	echo "$$deps" | grep -q 'github.com/qunerve/qunerve/internal/auth/workspace' || missing="$$missing internal/auth/workspace"; \
+	if [ -n "$$missing" ]; then \
+		echo "setup-import-check FAILED — internal/localroot does not reach:$$missing"; exit 1; \
+	fi; \
+	for pkg in $(PROJECT_SIDE); do \
+		go list $$pkg >/dev/null 2>&1 || continue; \
+		deps=$$(go list -deps $$pkg) || { echo "setup-import-check FAILED — cannot resolve $$pkg"; exit 1; }; \
+		bad=$$(echo "$$deps" | grep -F '$(SETUP_COORDINATOR)' || true); \
+		if [ -n "$$bad" ]; then \
+			echo "setup-import-check FAILED — project-side package $$pkg imports the setup coordinator:"; \
+			echo "$$bad"; exit 1; \
+		fi; \
+	done; \
+	echo "setup-import-check OK — internal/localroot coordinates, project-side code does not import it"
 
 # SDK dependency split: the SDK root package is contract-only — no gRPC,
 # generated protocol packages, or runtime internals. Sidecar applications

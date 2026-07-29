@@ -130,8 +130,8 @@ func verifyChain(rawCerts [][]byte, pool *x509.CertPool) (*x509.Certificate, err
 }
 
 // peeringURI is the identity a peering certificate must carry for name. It
-// mirrors internal/security/identity.PeeringURI and
-// internal/security/badge's own unexported copy of the same — this package
+// mirrors internal/auth/identity.PeeringURI and
+// internal/auth/badge's own unexported copy of the same — this package
 // has no reason to import either just for a string format.
 func peeringURI(name string) string {
 	return (&url.URL{Scheme: "spiffe", Host: "qunerve", Path: "/" + name}).String()

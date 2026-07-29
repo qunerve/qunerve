@@ -8,19 +8,19 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/badge"
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/badge"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// ErrSecurityBindingMissing reports a `security: required` project with no
-// security.yaml — the ordinary state of a fresh clone that has not run
-// `deployment bind` yet, not a corrupted project.
-var ErrSecurityBindingMissing = errors.New("security binding is missing")
+// ErrAuthBindingMissing reports an `auth: required` project with no
+// auth.yaml — the ordinary state of a fresh clone that has not run
+// `qunerve auth config` yet, not a corrupted project.
+var ErrAuthBindingMissing = errors.New("auth binding is missing")
 
-// ErrSecurityBindingUnexpected reports a `security: none` project that has
-// a security.yaml anyway — a contradictory declaration, refused rather than
+// ErrAuthBindingUnexpected reports an `auth: none` project that has
+// an auth.yaml anyway — a contradictory declaration, refused rather than
 // silently promoted.
-var ErrSecurityBindingUnexpected = errors.New("security.yaml is present but security: none")
+var ErrAuthBindingUnexpected = errors.New("auth.yaml is present but auth: none")
 
 // Kind selects what a Load call resolves beyond the common checks every
 // scope shares.
@@ -28,7 +28,7 @@ type Kind int
 
 const (
 	// KindBroker resolves nothing beyond the common checks. Broker start,
-	// security cert reissue, and security status locate broker and
+	// auth cert reissue, and auth status locate broker and
 	// bootstrap material themselves via the layout package and open
 	// server-key.pem on their own — this loader never does, for any scope.
 	KindBroker Kind = iota
@@ -73,9 +73,9 @@ func OperatorScope(name string) Scope { return Scope{Kind: KindOperator, Name: n
 func StatusScope() Scope              { return Scope{Kind: KindStatus} }
 
 // Resolved is what one Load call produces: the deployment's own
-// configuration and, under security: required, the resolved root, trust
-// anchors, and whatever the requested scope named. Under security: none
-// every security field is left zero — Insecure is the caller's signal to
+// configuration and, under auth: required, the resolved root, trust
+// anchors, and whatever the requested scope named. Under auth: none
+// every auth field is left zero — Insecure is the caller's signal to
 // print an unsecured-deployment warning;
 // Load itself never prints anything.
 type Resolved struct {
@@ -93,12 +93,12 @@ type Resolved struct {
 	Root    string // resolved, absolute
 	Binding Binding
 	Anchors Anchors
-	// BrokerPosture is broker-security.yaml's cross-checked content,
+	// BrokerPosture is broker-auth.yaml's cross-checked content,
 	// captured once during the common steps. A consumer that needs it —
 	// rendering an effective broker configuration, for instance — reads it
 	// from here rather than re-opening and re-decoding the file itself,
 	// which would mean trusting a second, unverified read of the same
-	// security-relevant document Load already checked.
+	// auth-relevant document Load already checked.
 	BrokerPosture BrokerPosture
 
 	// Populated according to the requested Scope.
@@ -111,14 +111,14 @@ type Resolved struct {
 	// construct or mutate it, unlike the exported fields above, which a
 	// caller can freely reassign after Load returns — including setting
 	// Insecure to true on an otherwise-secured Resolved to suppress
-	// security rendering entirely. BrokerRenderSnapshot hands out a copy,
+	// auth rendering entirely. BrokerRenderSnapshot hands out a copy,
 	// captured once, at the moment Load actually resolved it.
 	brokerRender BrokerRenderSnapshot
 }
 
 // BrokerRenderSnapshot is the exact state a broker-configuration renderer
 // (internal/broker) is allowed to build from: the project directory and,
-// under security: required, the resolved root and verified broker
+// under auth: required, the resolved root and verified broker
 // posture — captured once by Load and never re-derived from Resolved's own
 // exported fields, which are ordinary mutable Go struct fields a caller
 // can change at any time after Load returns.
@@ -163,17 +163,17 @@ func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
 		return nil, err
 	}
 
-	securityPath := filepath.Join(dir, "security.yaml")
-	bindingExists, err := fileExists(securityPath)
+	authPath := filepath.Join(dir, "auth.yaml")
+	bindingExists, err := fileExists(authPath)
 	if err != nil {
 		return nil, err
 	}
 
-	// Step 1's mode gate. Under security: none, loading stops here — steps
-	// 2–6 never run, and nothing security-related is touched.
-	if depCfg.Security == SecurityNone {
+	// Step 1's mode gate. Under auth: none, loading stops here — steps
+	// 2–6 never run, and nothing auth-related is touched.
+	if depCfg.Auth == AuthNone {
 		if bindingExists {
-			return nil, fmt.Errorf("%w: %s", ErrSecurityBindingUnexpected, securityPath)
+			return nil, fmt.Errorf("%w: %s", ErrAuthBindingUnexpected, authPath)
 		}
 		return &Resolved{
 			ProjectDir: dir, Deployment: depCfg, Insecure: true,
@@ -181,54 +181,25 @@ func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
 		}, nil
 	}
 
-	// security: required from here on.
+	// auth: required from here on.
 	if !bindingExists {
-		return nil, fmt.Errorf("%w: %s has no security.yaml — run `qunerve deployment bind`", ErrSecurityBindingMissing, dir)
+		return nil, fmt.Errorf("%w: %s has no auth.yaml — run `qunerve auth config`", ErrAuthBindingMissing, dir)
 	}
 
 	var binding Binding
-	if err := decodeStrict(securityPath, &binding); err != nil {
-		return nil, fmt.Errorf("%s: %w", securityPath, err)
+	if err := decodeStrict(authPath, &binding); err != nil {
+		return nil, fmt.Errorf("%s: %w", authPath, err)
 	}
 	if err := binding.validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", securityPath, err)
+		return nil, fmt.Errorf("%s: %w", authPath, err)
 	}
 
 	return resolveWithBinding(dir, depCfg, binding, scope, now)
 }
 
-// ValidateBinding proves a candidate binding — not yet written to
-// security.yaml — resolves from the real project directory dir, exactly as
-// Load would once it is. dir is the actual project directory, not an
-// approximation of one: a root given relative to dir, or a symlink located
-// under dir, resolves identically to how it will for every command that
-// runs after the binding is published, which a validation built from a
-// stand-in directory beside dir cannot promise in general — only for a
-// root resolved independently of dir's own contents.
-//
-// It writes nothing, including security.yaml: the candidate binding is
-// checked entirely in memory, against the real, unmodified project tree.
-// deployment bind uses this to refuse a bad binding before it is ever
-// written, rather than writing it and inspecting the result.
-func ValidateBinding(dir string, binding Binding, now time.Time) error {
-	depCfg, err := loadDeploymentConfig(dir)
-	if err != nil {
-		return err
-	}
-	if depCfg.Security != SecurityRequired {
-		return fmt.Errorf(`%s: security is %q, not "required" — there is nothing to bind`,
-			filepath.Join(dir, "qunerve.yaml"), depCfg.Security)
-	}
-	if err := binding.validate(); err != nil {
-		return err
-	}
-	_, err = resolveWithBinding(dir, depCfg, binding, BrokerScope(), now)
-	return err
-}
-
 // resolveWithBinding performs Load's common binding and trust checks, taking
-// an already-decoded binding rather than reading security.yaml itself. This
-// is the seam ValidateBinding uses to check a
+// an already-decoded binding rather than reading auth.yaml itself. This
+// is the seam `qunerve auth config` uses to check a
 // candidate binding without it ever having been written to disk.
 func resolveWithBinding(dir string, depCfg DeploymentConfig, binding Binding, scope Scope, now time.Time) (*Resolved, error) {
 	// Step 2: resolve root, relative to the project directory — never the
@@ -353,7 +324,7 @@ func fileExists(path string) (bool, error) {
 // secret delivered as a symlink needs no special handling.
 func resolveRoot(projectDir, root string) (string, error) {
 	if root == "" {
-		return "", errors.New("security.yaml: root is required")
+		return "", errors.New("auth.yaml: root is required")
 	}
 	resolved := root
 	if !filepath.IsAbs(resolved) {
@@ -365,21 +336,21 @@ func resolveRoot(projectDir, root string) (string, error) {
 	// without re-deriving it against a working directory of their own.
 	resolved, err := filepath.Abs(resolved)
 	if err != nil {
-		return "", fmt.Errorf("security.yaml: root %s: %w", root, err)
+		return "", fmt.Errorf("auth.yaml: root %s: %w", root, err)
 	}
 	info, err := os.Stat(resolved)
 	if err != nil {
-		return "", fmt.Errorf("security.yaml: root %s: %w", root, err)
+		return "", fmt.Errorf("auth.yaml: root %s: %w", root, err)
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("security.yaml: root %s is not a directory", root)
+		return "", fmt.Errorf("auth.yaml: root %s is not a directory", root)
 	}
 	authorityExists, err := fileExists(filepath.Join(resolved, "authority"))
 	if err != nil {
 		return "", err
 	}
 	if authorityExists {
-		return "", fmt.Errorf("security.yaml: root %s contains an authority/ entry — "+
+		return "", fmt.Errorf("auth.yaml: root %s contains an authority/ entry — "+
 			"it must point at a domain's deployment/ subtree, not the domain root itself", root)
 	}
 	return resolved, nil

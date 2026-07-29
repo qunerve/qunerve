@@ -7,17 +7,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // projectGitIgnoreBody keeps machine-specific state out of source control:
 // the binding (never portable — it names a local or mounted path) and
 // process state, while committing everything else in the tree.
 const projectGitIgnoreBody = "# The binding and process state are machine-specific. Ignore both.\n" +
-	"security.yaml\n.qunerve/\n"
+	"auth.yaml\n.qunerve/\n"
 
 // brokerConfSeed is the initial user-owned NATS configuration.
-// deployment new
+// project creation
 // writes this once, at creation, so a fresh project's broker is loopback-
 // ready and JetStream-enabled without an edit — a bare placeholder
 // satisfies neither, so a freshly created project could not pass development
@@ -26,7 +26,7 @@ const projectGitIgnoreBody = "# The binding and process state are machine-specif
 // nothing in the CLI's own output ever told them to write. After creation
 // Qunerve never rewrites this file again; every subsequent edit, loopback
 // or not, belongs to the operator.
-const brokerConfSeed = "# Bind the generated development broker to loopback only.\n" +
+const brokerConfSeed = "# Configure the generated development broker to loopback only.\n" +
 	"host: 127.0.0.1\n" +
 	"port: 4222\n" +
 	"\n" +
@@ -42,32 +42,32 @@ type NewOptions struct {
 	// Target is the project directory to create. Must be absolute; must
 	// not already exist as a non-empty directory.
 	Target string
-	// SecurityArg is the raw --security argument. Empty means
-	// security: none.
-	SecurityArg string
-	// InvocationDir is the directory SecurityArg is resolved against — the
+	// AuthArg is the raw auth argument. Empty means
+	// auth: none.
+	AuthArg string
+	// InvocationDir is the directory AuthArg is resolved against — the
 	// caller's working directory, not Target.
 	InvocationDir string
 	// BrokerURL overrides qunerve.yaml's broker.client_url. Empty keeps the
 	// loopback default (tls://127.0.0.1:4222 or nats://127.0.0.1:4222,
-	// matching the security mode) — every deployment needs one before it
+	// matching the auth mode) — every deployment needs one before it
 	// can reach a broker anywhere but the machine that created it, e.g. a
 	// broker reached by container/service DNS name rather than loopback.
 	// Load validates the published project exactly as a real deployment
-	// would, so a URL scheme that disagrees with the security mode is refused
+	// would, so a URL scheme that disagrees with the auth mode is refused
 	// there, not specially handled here.
 	BrokerURL string
 }
 
-// New implements `deployment new`. It stages a
+// New implements project creation. It stages a
 // complete project — qunerve.yaml, .gitignore, sidecars/, broker/broker.conf,
-// and, when SecurityArg is given, security.yaml — in a temporary sibling
+// and, when AuthArg is given, auth.yaml — in a temporary sibling
 // directory, validates it exactly as a real deployment would load it, and
 // publishes it with one rename. A failure at any point leaves either
 // nothing or a complete project, never a partial one.
 //
 // It never touches a domain beyond reading the deployment root
-// SecurityArg resolves to: no identity is created, and nothing is written
+// AuthArg resolves to: no identity is created, and nothing is written
 // back into it.
 func New(opts NewOptions) error {
 	if !layout.ValidName(opts.Name) {
@@ -77,11 +77,11 @@ func New(opts NewOptions) error {
 		return err
 	}
 
-	mode := SecurityNone
+	mode := AuthNone
 	clientURL := "nats://127.0.0.1:4222"
 	var rootValue, domainName string
-	if opts.SecurityArg != "" {
-		root, argWasAbsolute, err := ResolveSecurityArg(opts.InvocationDir, opts.SecurityArg)
+	if opts.AuthArg != "" {
+		root, argWasAbsolute, err := ResolveAuthArg(opts.InvocationDir, opts.AuthArg)
 		if err != nil {
 			return err
 		}
@@ -93,7 +93,7 @@ func New(opts NewOptions) error {
 		if err := decodeStrict(filepath.Join(root, "deployment.yaml"), &snapshot); err != nil {
 			return err
 		}
-		mode = SecurityRequired
+		mode = AuthRequired
 		clientURL = "tls://127.0.0.1:4222"
 		rootValue = rebased
 		domainName = snapshot.Domain
@@ -119,12 +119,12 @@ func New(opts NewOptions) error {
 	if err := writeProjectSkeleton(staging, opts.Name, mode, clientURL); err != nil {
 		return err
 	}
-	if mode == SecurityRequired {
+	if mode == AuthRequired {
 		body, err := marshalBinding(domainName, rootValue)
 		if err != nil {
 			return err
 		}
-		if err := writeFile(filepath.Join(staging, "security.yaml"), body, layout.PublicFileMode); err != nil {
+		if err := writeFile(filepath.Join(staging, "auth.yaml"), body, layout.PublicFileMode); err != nil {
 			return err
 		}
 	}
@@ -169,9 +169,9 @@ func publishTarget(staging, target string) error {
 }
 
 // writeProjectSkeleton lays down the parts of a project every deployment
-// has, security or none.
-func writeProjectSkeleton(dir, name string, mode SecurityMode, clientURL string) error {
-	cfg := DeploymentConfig{Version: schemaVersion, Name: name, Security: mode}
+// has, auth or none.
+func writeProjectSkeleton(dir, name string, mode AuthMode, clientURL string) error {
+	cfg := DeploymentConfig{Version: schemaVersion, Name: name, Auth: mode}
 	cfg.Broker.ClientURL = clientURL
 	body, err := marshalDocument("qunerve.yaml", &cfg)
 	if err != nil {
@@ -193,7 +193,7 @@ func writeProjectSkeleton(dir, name string, mode SecurityMode, clientURL string)
 }
 
 // checkEmptyTarget refuses a non-empty target directory but, unlike
-// security new's own checkTarget, allows an already-existing empty one —
+// auth new's own checkTarget, allows an already-existing empty one —
 // deployment creation owns an empty target, while binding operates on an
 // already-populated project.
 func checkEmptyTarget(target string) error {
@@ -216,7 +216,7 @@ func checkEmptyTarget(target string) error {
 		return fmt.Errorf("inspect %s: %w", target, err)
 	}
 	if len(entries) > 0 {
-		return fmt.Errorf("%s already exists and is not empty; deployment new never writes into an existing populated directory", target)
+		return fmt.Errorf("%s already exists and is not empty; project creation never writes into an existing populated directory", target)
 	}
 	return nil
 }

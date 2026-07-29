@@ -35,8 +35,8 @@ type Service struct {
 // It never opens bootstrap material and takes none as input: only
 // effectivePath and projectRoot are read.
 //
-// A tls block in effectivePath — present under security: required,
-// absent under security: none — is enough on its own to verify the
+// A tls block in effectivePath — present under auth: required,
+// absent under auth: none — is enough on its own to verify the
 // server's certificate and private key form a matching pair:
 // nats-server's own parser calls tls.LoadX509KeyPair while it parses
 // "tls { cert_file: ...; key_file: ... }", inside ProcessConfigFile

@@ -28,7 +28,7 @@ cd qunerve
 go mod download
 make fmt-check
 make vet
-make engine-import-check security-import-check sdk-import-check
+make engine-import-check auth-import-check sdk-import-check
 go test -count=1 ./...
 ```
 
@@ -61,7 +61,7 @@ Automated import checks protect three dependency rules:
 Run all three checks locally:
 
 ```console
-make engine-import-check security-import-check sdk-import-check
+make engine-import-check auth-import-check sdk-import-check
 ```
 
 A change that weakens a check or makes it pass vacuously is not acceptable.
@@ -78,7 +78,7 @@ Before opening a pull request:
 ```console
 make fmt-check
 make vet
-make engine-import-check security-import-check sdk-import-check
+make engine-import-check auth-import-check sdk-import-check
 go test -count=1 ./...
 git diff --check
 ```

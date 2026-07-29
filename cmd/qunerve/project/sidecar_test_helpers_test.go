@@ -37,7 +37,7 @@ func chdir(t *testing.T, dir string) {
 	t.Cleanup(func() { os.Chdir(wd) })
 }
 
-// insecureProjectFixture creates a security: none project directory with
+// insecureProjectFixture creates a auth: none project directory with
 // one declared sidecar, requiring no security domain — enough for the
 // process-management tests (start/detach/ps/stop/restart), which exercise
 // cliprocess plumbing rather than security resolution.
@@ -58,7 +58,7 @@ func insecureProjectFixture(t *testing.T, sidecarName string) string {
 func insecureProjectFixtureWithSocket(t *testing.T, sidecarName, socketPath string) string {
 	t.Helper()
 	dir := t.TempDir()
-	qunerveYAML := "version: 1\nname: example\nsecurity: none\nbroker:\n  client_url: nats://127.0.0.1:4222\n"
+	qunerveYAML := "version: 1\nname: example\nauth: none\nbroker:\n  client_url: nats://127.0.0.1:4222\n"
 	if err := os.WriteFile(filepath.Join(dir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}

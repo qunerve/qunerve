@@ -35,10 +35,10 @@ func RunStatus(args []string) error {
 func printStatus(r *iproject.Resolved) {
 	fmt.Printf("deployment: %s\n", r.Deployment.Name)
 	if r.Insecure {
-		fmt.Println("security: none — this deployment runs unsecured")
+		fmt.Println("auth: none — this deployment runs unsecured")
 		return
 	}
-	fmt.Printf("security: required (domain %s)\n\n", r.Binding.Domain)
+	fmt.Printf("auth: required (domain %s)\n\n", r.Binding.Domain)
 
 	fmt.Println("sidecars:")
 	if len(r.Status.Sidecars) == 0 {

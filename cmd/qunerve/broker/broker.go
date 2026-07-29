@@ -6,7 +6,7 @@
 // internal/project.Load(..., BrokerScope(), now) — never by
 // hand-assembling a path — and never generates security identities of its
 // own; identity resolution belongs to internal/project and
-// internal/security/layout alone.
+// internal/auth/layout alone.
 package broker
 
 import (

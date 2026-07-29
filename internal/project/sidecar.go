@@ -6,12 +6,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // CreateSidecar implements `sidecar new <name>`. It declares a sidecar —
 // who it is, nothing more — without creating any
-// security material. name is validated with layout.ValidName before it
+// auth material. name is validated with layout.ValidName before it
 // becomes any part of a filesystem path — the same rule every other named
 // entity this package writes (a deployment, a domain) is held to — so a
 // name like "../../outside" is refused outright rather than resolving

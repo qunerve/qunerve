@@ -10,10 +10,10 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 	"github.com/qunerve/qunerve/internal/natsnames"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
 	"github.com/qunerve/qunerve/test/natstest"
 )
 
@@ -54,7 +54,7 @@ func assertResourcesProvisioned(t *testing.T, url string) {
 
 // TestBootstrapProvisionsAllFiveResourcesInsecure proves Bootstrap
 // actually creates every deployment resource against a live,
-// unprovisioned server under security: none — not just that it returns
+// unprovisioned server under auth: none — not just that it returns
 // no error.
 func TestBootstrapProvisionsAllFiveResourcesInsecure(t *testing.T) {
 	url := natstest.StartUnprovisioned(t)
@@ -145,7 +145,7 @@ func TestBootstrapOptionsInsecureIsAnonymous(t *testing.T) {
 
 // TestBootstrapOptionsRequiredResolvesBootstrapCredentialAndCA proves the
 // required-mode path resolves exactly the bootstrap credential and server
-// CA from root through internal/security/layout — the real accessor, not a
+// CA from root through internal/auth/layout — the real accessor, not a
 // hand-assembled path — and never enables client auth when the domain's
 // policy does not require it.
 func TestBootstrapOptionsRequiredResolvesBootstrapCredentialAndCA(t *testing.T) {
@@ -199,7 +199,7 @@ func TestBootstrapOptionsRequiredWithClientAuthResolvesBootstrapKeypair(t *testi
 
 // TestBootstrapOptionsNeverReadsBootstrapKeypairWhenPolicyAllowsNone is a
 // second angle on the same guarantee: building a real domain through
-// internal/security/workspace with ClientAuthRequired: false proves no
+// internal/auth/workspace with ClientAuthRequired: false proves no
 // bootstrap keypair directory even exists on disk, and bootstrapOptions
 // still succeeds without ever needing one — the check above proves the
 // struct fields are right, this proves there is nothing on disk for a

@@ -3,7 +3,7 @@ package project
 import (
 	"testing"
 
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 func TestCmdCtlValidateResolvesTheOperatorBadge(t *testing.T) {

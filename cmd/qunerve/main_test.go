@@ -17,12 +17,13 @@ func TestRunDispatch(t *testing.T) {
 		wantStdout string // checked with Contains when non-empty
 	}{
 		{"unknown subcommand", []string{"bogus"}, "unknown subcommand", ""},
+		{"deployment is removed", []string{"deployment"}, "unknown subcommand", ""},
+		{"security is removed", []string{"security"}, "unknown subcommand", ""},
 		{"version", []string{"version"}, "", "qunerve "},
 		{"sidecar no args", []string{"sidecar"}, "usage:", ""},
 		{"broker no args", []string{"broker"}, "usage:", ""},
 		{"ctl no args", []string{"ctl"}, "usage:", ""},
-		{"security no args", []string{"security"}, "usage:", ""},
-		{"deployment no args", []string{"deployment"}, "usage:", ""},
+		{"auth no args", []string{"auth"}, "usage:", ""},
 		{"status too many args", []string{"status", "extra"}, "usage:", ""},
 	}
 

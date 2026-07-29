@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/badge"
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/badge"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // ErrBadgeMissing reports the ordinary, expected case: a declared actor
@@ -84,8 +84,8 @@ func resolveBadge(dep layout.Deployment, kind layout.Kind, name string, policy t
 
   expected: %s
 
-  create it in the security domain:
-    qunerve security badge new %s %s`,
+  create it in the auth domain:
+    qunerve auth badge new %s %s`,
 			ErrBadgeMissing, kind, name, path, kind, name)
 	}
 	if err != nil {

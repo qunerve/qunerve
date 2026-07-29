@@ -4,8 +4,8 @@
 //
 // It is split from domain-side commands so the security-material boundary is
 // machine-checkable. This package, and internal/project which it calls into,
-// may import internal/security/layout and internal/security/badge only — never
-// internal/security/workspace or internal/security/identity, which hold
+// may import internal/auth/layout and internal/auth/badge only — never
+// internal/auth/workspace or internal/auth/identity, which hold
 // signing keys. The Makefile's import-graph check fails if that direction is
 // violated.
 //

@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	brokerv1 "github.com/qunerve/qunerve/api/broker/v1"
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // Identity is the plain-Go mirror of the fields every control-socket

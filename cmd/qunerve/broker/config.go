@@ -30,7 +30,7 @@ func cmdConfig(args []string) error {
 
 // cmdConfigShow prints the exact bytes that belong at
 // .qunerve/run/broker-effective.conf — the tracked broker.conf's own
-// include plus, under security: required, the rendered tls/operator/
+// include plus, under auth: required, the rendered tls/operator/
 // system_account/resolver stanzas — without writing them to disk. It is
 // always secret-free: internal/broker.RenderEffectiveConfig never embeds
 // key material, only paths to it.

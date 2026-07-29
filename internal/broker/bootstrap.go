@@ -7,8 +7,8 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
 )
 
 // localProvisionOptions is this single-node managed broker's only
@@ -63,7 +63,7 @@ func Bootstrap(ctx context.Context, snap project.BrokerRenderSnapshot) error {
 // bootstrapOptions resolves the bootstrap connection's transport security
 // from snap alone: anonymous plaintext under Insecure, or the bootstrap
 // credential plus server CA plus policy-dependent client keypair under
-// security: required. It reads no broker/keypair/server material, no
+// auth: required. It reads no broker/keypair/server material, no
 // authority material, and no badge.
 func bootstrapOptions(snap project.BrokerRenderSnapshot) natsadapter.Options {
 	if snap.Insecure {

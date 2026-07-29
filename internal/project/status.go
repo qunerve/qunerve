@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // SidecarStatus is what qunerve status reports about one declared sidecar:

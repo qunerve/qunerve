@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // Anchors are the public trust roots resolved from a deployment's root: the
@@ -75,7 +75,7 @@ func loadCertPool(path string) (*x509.CertPool, error) {
 
 // decodeVerifier reads a PKIX PEM Ed25519 public key.
 //
-// This duplicates internal/security/identity.DecodeVerifier rather than
+// This duplicates internal/auth/identity.DecodeVerifier rather than
 // importing it: identity holds signing keys and is closed to project-side
 // code, and a verifier is nothing but a public key — small enough that
 // crossing that boundary for it would cost more than it saves.
@@ -107,7 +107,7 @@ var ErrCertificateProblem = errors.New("broker certificate is not usable")
 // It is deliberately the public-only half of production verification:
 // broker/keypair/server-key.pem is never opened on this path. Confirming the
 // key still matches the certificate is a separate concern, reserved for
-// broker start, security cert reissue, and security status — commands that
+// broker start, auth cert reissue, and auth status — commands that
 // legitimately use the key — never for every command that merely connects.
 func verifyServerCertificate(dep layout.Deployment, host string, now time.Time, anchors Anchors) error {
 	certPath := dep.BrokerKeypair().Cert()
@@ -157,10 +157,10 @@ func certificateHostError(leaf *x509.Certificate, host string) error {
 
   certificate covers: %s
 
-  add it to broker.certificate_sans in the security domain that issued this
+  add it to broker.certificate_sans in the auth domain that issued this
   deployment, then reissue:
 
-    $EDITOR security.yaml        # broker.certificate_sans only — tls is immutable
-    qunerve security cert reissue`,
+    $EDITOR config.yaml        # broker.certificate_sans only — tls is immutable
+    qunerve auth cert reissue`,
 		ErrCertificateProblem, host, strings.Join(covers, ", "))
 }

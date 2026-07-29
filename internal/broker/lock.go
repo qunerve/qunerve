@@ -5,7 +5,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // Lock acquires an exclusive, cross-process lock on ws's project so a

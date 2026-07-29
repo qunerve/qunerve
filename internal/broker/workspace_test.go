@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
 )
 
 func TestWorkspacePathAccessors(t *testing.T) {
@@ -56,7 +56,7 @@ func TestConfigDigestIsStableForIdenticalContentAndDiffersOtherwise(t *testing.T
 		t.Fatal("ConfigDigest() returned an empty digest")
 	}
 
-	// Change the tracked broker.conf and re-render: under security: none
+	// Change the tracked broker.conf and re-render: under auth: none
 	// the top-level effective file is nothing but one `include` line
 	// naming broker.conf, so this specifically proves ConfigDigest
 	// reflects an edit to the included file too, not only the effective
@@ -96,7 +96,7 @@ func TestConfigDigestReturnsErrorForMissingFile(t *testing.T) {
 // must not.
 func TestConfigDigestReflectsEditsInsideANestedInclude(t *testing.T) {
 	projectDir := t.TempDir()
-	writeProjectFiles(t, projectDir, "", "", project.SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, projectDir, "", "", project.AuthNone, "nats://127.0.0.1:4222")
 	// broker.conf's own include must resolve before the first render, so
 	// extra.conf is written before broker.conf is ever loaded — unlike
 	// validateFixture, which renders immediately as part of fixture setup.
@@ -376,11 +376,11 @@ func TestCheckDeploymentSecurityIdentityRefusesMismatchWhenDataExists(t *testing
 	// project directory in place of the first — the rebind
 	// CheckDeploymentSecurityIdentity exists to catch.
 	f2 := newProjectFixture(t, workspace.DefaultPolicy())
-	securityYAML, err := os.ReadFile(filepath.Join(f2.dir, "security.yaml"))
+	securityYAML, err := os.ReadFile(filepath.Join(f2.dir, "auth.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f1.dir, "security.yaml"), securityYAML, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(f1.dir, "auth.yaml"), securityYAML, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r2, err := project.Load(f1.dir, project.BrokerScope(), time.Now())
@@ -415,11 +415,11 @@ func TestCheckDeploymentSecurityIdentityAdoptsMismatchWhenNoDataExists(t *testin
 	// Deliberately no JetStream data written this time.
 
 	f2 := newProjectFixture(t, workspace.DefaultPolicy())
-	securityYAML, err := os.ReadFile(filepath.Join(f2.dir, "security.yaml"))
+	securityYAML, err := os.ReadFile(filepath.Join(f2.dir, "auth.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f1.dir, "security.yaml"), securityYAML, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(f1.dir, "auth.yaml"), securityYAML, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r2, err := project.Load(f1.dir, project.BrokerScope(), time.Now())

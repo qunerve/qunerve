@@ -9,17 +9,17 @@ import (
 	"time"
 
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 	iproject "github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
 )
 
-// securedBrokerProjectFixture builds a real security: required project —
-// a real domain via internal/security/workspace.Create (the same path
+// securedBrokerProjectFixture builds a real auth: required project —
+// a real domain via internal/auth/workspace.Create (the same path
 // `security new` itself uses), a project bound to its deployment
 // subtree, and a loopback broker.conf on a free port — for real TLS/JWT
 // trust material rather than a stand-in fixture. Note what this does
-// NOT test: it writes security.yaml directly rather than resolving it
+// NOT test: it writes auth.yaml directly rather than resolving it
 // through `deployment bind`, so it does not exercise that bind flow
 // itself, and its project directory is not a separate "clone" of
 // anything — it is built in place, once, pointed at the real deployment
@@ -54,12 +54,12 @@ func securedBrokerProjectFixture(t *testing.T, policy workspace.Policy) (dir str
 		t.Fatal(err)
 	}
 	clientURL := fmt.Sprintf("tls://127.0.0.1:%d", port)
-	qunerveYAML := "version: 1\nname: example\nsecurity: required\nbroker:\n  client_url: " + clientURL + "\n"
+	qunerveYAML := "version: 1\nname: example\nauth: required\nbroker:\n  client_url: " + clientURL + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	securityYAML := "version: 1\ndomain: example-security\nroot: " + depRoot + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "security.yaml"), []byte(securityYAML), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "auth.yaml"), []byte(securityYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "broker"), 0o700); err != nil {
@@ -76,8 +76,8 @@ func securedBrokerProjectFixture(t *testing.T, policy workspace.Policy) (dir str
 // regression for a secured broker: a real domain, real TLS certificates,
 // and real operator/account JWTs — not a stand-in TLS fixture. It proves
 // the same full start → status → stop lifecycle
-// TestCmdStartFullLifecycleInsecureProject proves for security: none also
-// holds under security: required with client_auth_required: true, and
+// TestCmdStartFullLifecycleInsecureProject proves for auth: none also
+// holds under auth: required with client_auth_required: true, and
 // (in the second half, below) that the live broker actually enforces
 // client-certificate authentication rather than merely accepting the one
 // correctly-configured connection bootstrap happens to use.
@@ -148,7 +148,7 @@ func TestCmdStartFullLifecycleSecuredProjectWithClientAuth(t *testing.T) {
 
 // TestStartSucceedsWithAnUnbadgedSidecarDeclaredUnderSecuredBroker is
 // TestStartSucceedsWithAnUnbadgedSidecarDeclared's claim proven under a
-// real, live secured broker rather than under security: none — that
+// real, live secured broker rather than under auth: none — that
 // test's own fixture never touches security material at all, so it could
 // not by itself prove broker-scoped resolution ignores an unbadged
 // sidecar specifically because it never resolves sidecar badges, as
@@ -167,7 +167,7 @@ func TestStartSucceedsWithAnUnbadgedSidecarDeclaredUnderSecuredBroker(t *testing
 	if _, err := iproject.CreateSidecar(dir, "payment"); err != nil {
 		t.Fatalf("CreateSidecar() = %v, want success", err)
 	}
-	// Deliberately no badge issued for "payment" — under security:
+	// Deliberately no badge issued for "payment" — under auth:
 	// required this would fail `sidecar start`/`validate` outright; the
 	// only question here is whether broker-scoped resolution touches
 	// sidecars/ at all, which it must not.

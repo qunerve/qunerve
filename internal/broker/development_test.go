@@ -34,14 +34,14 @@ func TestValidateDevelopmentPostureAcceptsTheDefaultSeed(t *testing.T) {
 	}
 }
 
-// validateFixture builds a security: none project with the given
+// validateFixture builds a auth: none project with the given
 // broker.conf body, renders its effective configuration, and returns the
 // Resolved ValidateDevelopmentPosture is called against — the common setup
 // every posture test below shares.
 func validateFixture(t *testing.T, brokerConf string) *project.Resolved {
 	t.Helper()
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "", project.SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, dir, "", "", project.AuthNone, "nats://127.0.0.1:4222")
 	writeBrokerConf(t, dir, brokerConf)
 
 	resolved, err := project.Load(dir, project.BrokerScope(), time.Now())
@@ -108,7 +108,7 @@ func TestValidateDevelopmentPostureRejectsStoreDirEscapingBrokerDir(t *testing.T
 // held to a loopback listener.
 func TestValidateDevelopmentPostureAllowsNonLoopbackWhenEndpointAgrees(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "", project.SecurityNone, "nats://nats:4222")
+	writeProjectFiles(t, dir, "", "", project.AuthNone, "nats://nats:4222")
 	writeBrokerConf(t, dir, "host: 0.0.0.0\nport: 4222\njetstream {\n  store_dir: \".qunerve/broker/jetstream\"\n}\n")
 
 	resolved, err := project.Load(dir, project.BrokerScope(), time.Now())
@@ -149,7 +149,7 @@ func TestValidateDevelopmentPostureIgnoresPostLoadMutationOfClientURL(t *testing
 // entirely outside the project must still be refused.
 func TestValidateDevelopmentPostureRejectsSymlinkedStoreDirEscape(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "", project.SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, dir, "", "", project.AuthNone, "nats://127.0.0.1:4222")
 	writeBrokerConf(t, dir, "host: 127.0.0.1\nport: 4222\njetstream {\n  store_dir: \".qunerve/broker/jetstream\"\n}\n")
 
 	outside := t.TempDir()
@@ -183,7 +183,7 @@ func TestValidateDevelopmentPostureRejectsSymlinkedStoreDirEscape(t *testing.T) 
 func TestValidateDevelopmentPostureLoopbackCheckIsCaseInsensitive(t *testing.T) {
 	t.Run("uppercase client_url host still counts as loopback", func(t *testing.T) {
 		dir := t.TempDir()
-		writeProjectFiles(t, dir, "", "", project.SecurityNone, "nats://LOCALHOST:4222")
+		writeProjectFiles(t, dir, "", "", project.AuthNone, "nats://LOCALHOST:4222")
 		writeBrokerConf(t, dir, "host: 0.0.0.0\nport: 4222\njetstream {\n  store_dir: \".qunerve/broker/jetstream\"\n}\n")
 
 		resolved, err := project.Load(dir, project.BrokerScope(), time.Now())
@@ -201,7 +201,7 @@ func TestValidateDevelopmentPostureLoopbackCheckIsCaseInsensitive(t *testing.T) 
 
 	t.Run("uppercase listener host is accepted as loopback", func(t *testing.T) {
 		dir := t.TempDir()
-		writeProjectFiles(t, dir, "", "", project.SecurityNone, "nats://127.0.0.1:4222")
+		writeProjectFiles(t, dir, "", "", project.AuthNone, "nats://127.0.0.1:4222")
 		writeBrokerConf(t, dir, "host: LOCALHOST\nport: 4222\njetstream {\n  store_dir: \".qunerve/broker/jetstream\"\n}\n")
 
 		resolved, err := project.Load(dir, project.BrokerScope(), time.Now())
@@ -224,7 +224,7 @@ func TestValidateDevelopmentPostureLoopbackCheckIsCaseInsensitive(t *testing.T) 
 // the same URL — not against a zero port that would never match anything.
 func TestValidateDevelopmentPostureDefaultsThePortWhenClientURLOmitsOne(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "", project.SecurityNone, "nats://127.0.0.1")
+	writeProjectFiles(t, dir, "", "", project.AuthNone, "nats://127.0.0.1")
 	writeBrokerConf(t, dir, "host: 127.0.0.1\nport: 4222\njetstream {\n  store_dir: \".qunerve/broker/jetstream\"\n}\n")
 
 	resolved, err := project.Load(dir, project.BrokerScope(), time.Now())

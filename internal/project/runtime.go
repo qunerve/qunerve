@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/badge"
+	"github.com/qunerve/qunerve/internal/auth/badge"
 )
 
 // RuntimeConfig combines the file schema's deployment-wide and per-sidecar
 // fields with every credential and trust artifact produced by the scoped
 // project loader, held in memory
 // and never written. compose.NewRuntime consumes this rather than a file
-// path, so nothing downstream of it ever re-derives a security-material
+// path, so nothing downstream of it ever re-derives an auth-material
 // location on its own.
 type RuntimeConfig struct {
 	NodeID              string
@@ -26,10 +26,10 @@ type RuntimeConfig struct {
 	Peering             ResolvedPeering
 
 	// NATSCredentials is this runtime's NATS .creds content (JWT + NKey
-	// seed), taken from the sidecar's own badge. Nil under security: none.
+	// seed), taken from the sidecar's own badge. Nil under auth: none.
 	NATSCredentials []byte
 	// ServerCA verifies the broker's TLS certificate. Nil under
-	// security: none.
+	// auth: none.
 	ServerCA *x509.CertPool
 	// ClientCertificate is presented to the broker when this deployment's
 	// policy requires client authentication. Nil otherwise.

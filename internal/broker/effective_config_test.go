@@ -10,8 +10,8 @@ import (
 
 	"github.com/nats-io/nats-server/v2/conf"
 
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/workspace"
 )
 
 // projectFixture is a real domain (created through the production
@@ -37,20 +37,20 @@ func newProjectFixture(t *testing.T, policy workspace.Policy) projectFixture {
 
 	projectDir := t.TempDir()
 	depRoot := filepath.Join(domainRoot, "deployment")
-	writeProjectFiles(t, projectDir, depRoot, "example-security", project.SecurityRequired, "tls://127.0.0.1:4222")
+	writeProjectFiles(t, projectDir, depRoot, "example-security", project.AuthRequired, "tls://127.0.0.1:4222")
 
 	return projectFixture{dir: projectDir, domain: domainRoot}
 }
 
-func writeProjectFiles(t *testing.T, projectDir, root, domainName string, mode project.SecurityMode, clientURL string) {
+func writeProjectFiles(t *testing.T, projectDir, root, domainName string, mode project.AuthMode, clientURL string) {
 	t.Helper()
-	qunerveYAML := "version: 1\nname: example\nsecurity: " + string(mode) + "\nbroker:\n  client_url: " + clientURL + "\n"
+	qunerveYAML := "version: 1\nname: example\nauth: " + string(mode) + "\nbroker:\n  client_url: " + clientURL + "\n"
 	if err := os.WriteFile(filepath.Join(projectDir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if mode == project.SecurityRequired {
+	if mode == project.AuthRequired {
 		securityYAML := "version: 1\ndomain: " + domainName + "\nroot: " + root + "\n"
-		if err := os.WriteFile(filepath.Join(projectDir, "security.yaml"), []byte(securityYAML), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(projectDir, "auth.yaml"), []byte(securityYAML), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -77,7 +77,7 @@ func mustReadFile(t *testing.T, path string) []byte {
 
 func TestRenderEffectiveConfigUnderSecurityNoneIsIncludeOnly(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "unused", project.SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, dir, "", "unused", project.AuthNone, "nats://127.0.0.1:4222")
 	writeBrokerConf(t, dir, "host: 127.0.0.1\nport: 4222\n")
 
 	r, err := project.Load(dir, project.BrokerScope(), time.Now())
@@ -99,7 +99,7 @@ func TestRenderEffectiveConfigUnderSecurityNoneIsIncludeOnly(t *testing.T) {
 	}
 	for _, forbidden := range []string{"tls {", "operator:", "system_account:", "resolver {"} {
 		if strings.Contains(s, forbidden) {
-			t.Errorf("security: none rendered %q, want none", forbidden)
+			t.Errorf("auth: none rendered %q, want none", forbidden)
 		}
 	}
 }
@@ -352,7 +352,7 @@ func TestRenderEffectiveConfigIgnoresPostLoadMutationOfInsecure(t *testing.T) {
 // other path a caller might otherwise have been able to substitute.
 func TestRenderEffectiveConfigUsesResolvedProjectDir(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "unused", project.SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, dir, "", "unused", project.AuthNone, "nats://127.0.0.1:4222")
 	writeBrokerConf(t, dir, "host: 127.0.0.1\ntls {\n  cert_file: \"x\"\n}\n")
 
 	r, err := project.Load(dir, project.BrokerScope(), time.Now())

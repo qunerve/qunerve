@@ -11,8 +11,8 @@ import (
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nkeys"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 // A trust anchor file is exactly one certificate. AppendCertsFromPEM would
@@ -78,7 +78,7 @@ func TestCertificateExpiredIsRejected(t *testing.T) {
 func TestCertificateHostNotCoveredNamesTheFix(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
 	overwriteFile(t, filepath.Join(f.dir, "qunerve.yaml"),
-		"version: 1\nname: example\nsecurity: required\nbroker:\n  client_url: tls://broker.internal:4222\n")
+		"version: 1\nname: example\nauth: required\nbroker:\n  client_url: tls://broker.internal:4222\n")
 
 	_, err := Load(f.dir, BrokerScope(), time.Now())
 	if !errors.Is(err, ErrCertificateProblem) {
@@ -94,19 +94,19 @@ func TestCertificateHostNotCoveredNamesTheFix(t *testing.T) {
 func TestCertificateHostCoveredByIPLiteralSucceeds(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy()) // default SANs: localhost, 127.0.0.1
 	overwriteFile(t, filepath.Join(f.dir, "qunerve.yaml"),
-		"version: 1\nname: example\nsecurity: required\nbroker:\n  client_url: tls://127.0.0.1:4222\n")
+		"version: 1\nname: example\nauth: required\nbroker:\n  client_url: tls://127.0.0.1:4222\n")
 
 	if _, err := Load(f.dir, BrokerScope(), time.Now()); err != nil {
 		t.Fatalf("Load with an IP-literal host: %v", err)
 	}
 }
 
-// --- broker-security.yaml cross-checks, implemented on the project side
+// --- broker-auth.yaml cross-checks, implemented on the project side
 // --- because this package cannot import authority workspace code ----------
 
 func TestBrokerPostureSystemAccountMismatchIsRejected(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
-	path := filepath.Join(f.depRoot(), "broker", "broker-security.yaml")
+	path := filepath.Join(f.depRoot(), "broker", "broker-auth.yaml")
 	data := string(mustReadFile(t, path))
 	edited := strings.Replace(data, "system_account: ", "system_account: ABADACCOUNTKEYTHATNEVERSIGNEDANYTHINGXXXXXXXXXXXXXXXXX #", 1)
 	if edited == data {
@@ -122,7 +122,7 @@ func TestBrokerPostureSystemAccountMismatchIsRejected(t *testing.T) {
 
 func TestBrokerPostureClientAuthMismatchIsRejected(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy()) // client_auth_required: false
-	path := filepath.Join(f.depRoot(), "broker", "broker-security.yaml")
+	path := filepath.Join(f.depRoot(), "broker", "broker-auth.yaml")
 	data := string(mustReadFile(t, path))
 	edited := strings.Replace(data, "client_auth_required: false", "client_auth_required: true", 1)
 	if edited == data {
@@ -172,7 +172,7 @@ func TestBrokerPostureForeignOperatorIssuerIsRejected(t *testing.T) {
 	if !errors.Is(err, ErrTrustMismatch) {
 		t.Fatalf("err = %v, want ErrTrustMismatch", err)
 	}
-	if !strings.Contains(err.Error(), "different security domain") {
+	if !strings.Contains(err.Error(), "different auth domain") {
 		t.Errorf("error does not identify the cause: %v", err)
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 // BrokerRenderSnapshot must be sealed against exactly the mutation that
@@ -54,7 +54,7 @@ func TestLoadHappyPathEveryScope(t *testing.T) {
 			t.Fatalf("Load: %v", err)
 		}
 		if r.Insecure {
-			t.Error("Insecure = true, want false under security: required")
+			t.Error("Insecure = true, want false under auth: required")
 		}
 		if r.Root == "" || r.Anchors.BadgeVerifier == nil {
 			t.Error("Root/Anchors not populated")
@@ -95,66 +95,66 @@ func TestLoadHappyPathEveryScope(t *testing.T) {
 	})
 }
 
-// --- security: required | none, with and without a binding ---------------
+// --- auth: required | none, with and without a binding ---------------
 
-func TestSecurityRequiredWithBinding(t *testing.T) {
+func TestAuthRequiredWithBinding(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
 	if _, err := Load(f.dir, BrokerScope(), time.Now()); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 }
 
-func TestSecurityRequiredMissingBindingNamesDeploymentBind(t *testing.T) {
+func TestAuthRequiredMissingBindingNamesAuthConfiguration(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
-	if err := os.Remove(filepath.Join(f.dir, "security.yaml")); err != nil {
+	if err := os.Remove(filepath.Join(f.dir, "auth.yaml")); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err := Load(f.dir, BrokerScope(), time.Now())
-	if !errors.Is(err, ErrSecurityBindingMissing) {
-		t.Fatalf("err = %v, want ErrSecurityBindingMissing", err)
+	if !errors.Is(err, ErrAuthBindingMissing) {
+		t.Fatalf("err = %v, want ErrAuthBindingMissing", err)
 	}
-	if !strings.Contains(err.Error(), "deployment bind") {
+	if !strings.Contains(err.Error(), "qunerve auth config") {
 		t.Errorf("error does not name the fix: %v", err)
 	}
 }
 
-func TestSecurityNoneRunsPlaintext(t *testing.T) {
+func TestAuthNoneRunsPlaintext(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "unused", SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, dir, "", "unused", AuthNone, "nats://127.0.0.1:4222")
 
 	r, err := Load(dir, BrokerScope(), time.Now())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 	if !r.Insecure {
-		t.Error("Insecure = false, want true under security: none")
+		t.Error("Insecure = false, want true under auth: none")
 	}
 	if r.Root != "" || r.Anchors.BadgeVerifier != nil {
-		t.Error("security: none resolved security material it must never touch")
+		t.Fatalf("Load with auth: none unexpectedly read auth material: %v", r)
 	}
 }
 
-func TestSecurityNoneWithUnexpectedBindingIsContradictory(t *testing.T) {
+func TestAuthNoneWithUnexpectedBindingIsContradictory(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
 	// Flip the declaration to none while leaving the binding in place —
 	// exactly the contradictory state the table forbids.
 	overwriteFile(t, filepath.Join(f.dir, "qunerve.yaml"),
-		"version: 1\nname: example\nsecurity: none\nbroker:\n  client_url: nats://127.0.0.1:4222\n")
+		"version: 1\nname: example\nauth: none\nbroker:\n  client_url: nats://127.0.0.1:4222\n")
 
 	_, err := Load(f.dir, BrokerScope(), time.Now())
-	if !errors.Is(err, ErrSecurityBindingUnexpected) {
-		t.Fatalf("err = %v, want ErrSecurityBindingUnexpected", err)
+	if !errors.Is(err, ErrAuthBindingUnexpected) {
+		t.Fatalf("err = %v, want ErrAuthBindingUnexpected", err)
 	}
 }
 
-func TestUnknownOrMissingSecurityValueIsRejectedNeverDefaulted(t *testing.T) {
+func TestUnknownOrMissingAuthValueIsRejectedNeverDefaulted(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		body string
 	}{
 		{"missing field", "version: 1\nname: example\nbroker:\n  client_url: tls://127.0.0.1:4222\n"},
-		{"unknown value", "version: 1\nname: example\nsecurity: sometimes\nbroker:\n  client_url: tls://127.0.0.1:4222\n"},
+		{"unknown value", "version: 1\nname: example\nauth: sometimes\nbroker:\n  client_url: tls://127.0.0.1:4222\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -170,11 +170,11 @@ func TestUnknownOrMissingSecurityValueIsRejectedNeverDefaulted(t *testing.T) {
 
 func TestMismatchedTransportSchemeIsRejected(t *testing.T) {
 	for _, tc := range []struct {
-		mode SecurityMode
+		mode AuthMode
 		url  string
 	}{
-		{SecurityRequired, "nats://127.0.0.1:4222"}, // required must be tls://
-		{SecurityNone, "tls://127.0.0.1:4222"},      // none must be nats://
+		{AuthRequired, "nats://127.0.0.1:4222"}, // required must be tls://
+		{AuthNone, "tls://127.0.0.1:4222"},      // none must be nats://
 	} {
 		dir := t.TempDir()
 		writeProjectFiles(t, dir, "unused", "unused", tc.mode, tc.url)
@@ -193,7 +193,7 @@ func TestRootResolvesRelativeToProjectNotWorkingDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overwriteFile(t, filepath.Join(f.dir, "security.yaml"),
+	overwriteFile(t, filepath.Join(f.dir, "auth.yaml"),
 		"version: 1\ndomain: example-security\nroot: "+rel+"\n")
 
 	elsewhere := t.TempDir()
@@ -210,7 +210,7 @@ func TestRootResolvesRelativeToProjectNotWorkingDirectory(t *testing.T) {
 
 func TestRootPointedAtDomainRootIsRejected(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
-	overwriteFile(t, filepath.Join(f.dir, "security.yaml"),
+	overwriteFile(t, filepath.Join(f.dir, "auth.yaml"),
 		"version: 1\ndomain: example-security\nroot: "+f.domain+"\n")
 
 	_, err := Load(f.dir, BrokerScope(), time.Now())
@@ -231,7 +231,7 @@ func TestRootIsAbsoluteEvenWhenProjectDirIsRelative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overwriteFile(t, filepath.Join(f.dir, "security.yaml"),
+	overwriteFile(t, filepath.Join(f.dir, "auth.yaml"),
 		"version: 1\ndomain: example-security\nroot: "+rel+"\n")
 
 	parent := filepath.Dir(f.dir)
@@ -261,7 +261,7 @@ func TestRelocatedDeploymentTreeLoadsUnchanged(t *testing.T) {
 	if err := os.Rename(f.depRoot(), moved); err != nil {
 		t.Fatal(err)
 	}
-	overwriteFile(t, filepath.Join(f.dir, "security.yaml"),
+	overwriteFile(t, filepath.Join(f.dir, "auth.yaml"),
 		"version: 1\ndomain: example-security\nroot: "+moved+"\n")
 
 	if _, err := Load(f.dir, BrokerScope(), time.Now()); err != nil {

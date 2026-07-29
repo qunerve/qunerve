@@ -203,7 +203,7 @@ boundaries in CI.
 ```console
 make fmt-check
 make vet
-make engine-import-check security-import-check sdk-import-check
+make engine-import-check auth-import-check sdk-import-check
 make test
 ```
 

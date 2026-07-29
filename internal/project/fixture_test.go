@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 // projectFixture is a real domain (created through the production workspace
@@ -46,21 +46,21 @@ func newProjectFixture(t *testing.T, policy workspace.Policy) projectFixture {
 
 	projectDir := t.TempDir()
 	depRoot := filepath.Join(domainRoot, "deployment")
-	writeProjectFiles(t, projectDir, depRoot, "example-security", SecurityRequired, "tls://127.0.0.1:4222")
+	writeProjectFiles(t, projectDir, depRoot, "example-security", AuthRequired, "tls://127.0.0.1:4222")
 	writeSidecar(t, projectDir, "api")
 
 	return projectFixture{dir: projectDir, domain: domainRoot}
 }
 
 // depRoot is the domain's deployment/ subtree, the value a real
-// `deployment bind` would have resolved and stored.
+// project auth configuration would have resolved and stored.
 func (f projectFixture) depRoot() string {
 	return filepath.Join(f.domain, "deployment")
 }
 
 // newDomainOnly creates a real domain — via the same production workspace
 // package a real `security new` would use — and nothing else: no project,
-// no badges. It is what `deployment new` and `deployment bind` see before
+// no badges. It is what project creation and auth configuration see before
 // either has ever run, which newProjectFixture's pre-built project does
 // not exercise.
 func newDomainOnly(t *testing.T, policy workspace.Policy) (domainRoot string) {
@@ -74,18 +74,18 @@ func newDomainOnly(t *testing.T, policy workspace.Policy) (domainRoot string) {
 	return domainRoot
 }
 
-func writeProjectFiles(t *testing.T, projectDir, root, domainName string, mode SecurityMode, clientURL string) {
+func writeProjectFiles(t *testing.T, projectDir, root, domainName string, mode AuthMode, clientURL string) {
 	t.Helper()
-	qunerveYAML := "version: 1\nname: example\nsecurity: " + string(mode) + "\nbroker:\n  client_url: " + clientURL + "\n"
+	qunerveYAML := "version: 1\nname: example\nauth: " + string(mode) + "\nbroker:\n  client_url: " + clientURL + "\n"
 	if err := os.WriteFile(filepath.Join(projectDir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(projectDir, "sidecars"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if mode == SecurityRequired {
+	if mode == AuthRequired {
 		securityYAML := "version: 1\ndomain: " + domainName + "\nroot: " + root + "\n"
-		if err := os.WriteFile(filepath.Join(projectDir, "security.yaml"), []byte(securityYAML), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(projectDir, "auth.yaml"), []byte(securityYAML), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

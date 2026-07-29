@@ -80,7 +80,7 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// brokerProjectFixture creates a real security: none project — via
+// brokerProjectFixture creates a real auth: none project — via
 // internal/project.New, the same path `deployment new` itself uses — on
 // a free loopback port rather than New's own fixed 4222 default, so
 // concurrent tests (and any real dev broker on the host) never collide.
@@ -250,7 +250,7 @@ func indexOf(s, substr string) int {
 
 // TestCmdStartFullLifecycleInsecureProject is the end-to-end regression
 // for the whole startup-through-stop orchestration: a real `broker
-// start` against a real security: none project, re-executing
+// start` against a real auth: none project, re-executing
 // this very test binary as the detached broker child (see TestMain
 // above), through control-socket handshake, real NATS/JetStream
 // readiness, a real parent-side Bootstrap connection that provisions
@@ -521,7 +521,7 @@ func TestCmdRestartHoldsOneLockAcrossStopAndStart(t *testing.T) {
 
 // TestStartSucceedsWithAnUnbadgedSidecarDeclared proves broker-scoped
 // resolution (internal/project.BrokerScope) never opens sidecars/ or
-// resolves a sidecar badge, under this fixture's security: none — a
+// resolves a sidecar badge, under this fixture's auth: none — a
 // declared sidecar with no badge at all must start its broker exactly as
 // if no sidecar were declared. This fixture has no security material at
 // all, so it cannot by itself distinguish "resolution ignores sidecar
@@ -538,9 +538,9 @@ func TestStartSucceedsWithAnUnbadgedSidecarDeclared(t *testing.T) {
 	if _, err := iproject.CreateSidecar(dir, "payment"); err != nil {
 		t.Fatalf("CreateSidecar() = %v, want success", err)
 	}
-	// Deliberately no badge issued for "payment" — under security:
+	// Deliberately no badge issued for "payment" — under auth:
 	// required this would fail `sidecar start`/`validate` outright; this
-	// fixture is security: none, so the only question is whether broker
+	// fixture is auth: none, so the only question is whether broker
 	// resolution touches sidecars/ at all, which it must not.
 
 	if err := startBroker(dir); err != nil {

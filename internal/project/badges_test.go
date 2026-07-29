@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 // --- Badge declaration and identity cross-checks ---------------------------
@@ -57,7 +57,7 @@ func TestCrossCheck2MissingBadgeNamesTheFix(t *testing.T) {
 	if !errors.Is(err, ErrBadgeMissing) {
 		t.Fatalf("err = %v, want ErrBadgeMissing", err)
 	}
-	if !strings.Contains(err.Error(), "qunerve security badge new sidecar worker") {
+	if !strings.Contains(err.Error(), "qunerve auth badge new sidecar worker") {
 		t.Errorf("error does not name the exact fix: %v", err)
 	}
 }
@@ -113,7 +113,7 @@ func TestCrossCheck5IdentitySetMustMatchPolicySnapshotExactly(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy()) // client_auth_required: false
 
 	// The badge was legitimately issued without a client certificate. Now
-	// claim, consistently in both deployment.yaml and broker-security.yaml,
+	// claim, consistently in both deployment.yaml and broker-auth.yaml,
 	// that the policy requires one — both files are unsigned, so this is
 	// exactly the after-the-fact tampering check 5 exists to catch. Editing
 	// both keeps the broker-posture cross-check (which runs earlier, over
@@ -121,7 +121,7 @@ func TestCrossCheck5IdentitySetMustMatchPolicySnapshotExactly(t *testing.T) {
 	// rather than tripping that one instead.
 	for _, path := range []string{
 		filepath.Join(f.depRoot(), "deployment.yaml"),
-		filepath.Join(f.depRoot(), "broker", "broker-security.yaml"),
+		filepath.Join(f.depRoot(), "broker", "broker-auth.yaml"),
 	} {
 		data := string(mustReadFile(t, path))
 		edited := strings.Replace(data, "client_auth_required: false", "client_auth_required: true", 1)

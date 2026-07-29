@@ -69,7 +69,7 @@ func cmdCtlStatus(name string, args []string) error {
 
 	fmt.Printf("deployment: %s\n", resolved.Deployment.Name)
 	if resolved.Insecure {
-		fmt.Println("security: none — this deployment runs unsecured")
+		fmt.Println("auth: none — this deployment runs unsecured")
 		return nil
 	}
 	fmt.Printf("operator: %s\n", name)

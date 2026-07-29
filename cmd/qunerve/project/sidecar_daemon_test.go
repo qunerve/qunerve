@@ -34,7 +34,7 @@ func TestCmdSidecarStartConnectsToRealBroker(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(sockDir) })
 	sockPath := filepath.Join(sockDir, "api.sock")
-	qunerveYAML := "version: 1\nname: example\nsecurity: none\nbroker:\n  client_url: " + natsURL + "\n"
+	qunerveYAML := "version: 1\nname: example\nauth: none\nbroker:\n  client_url: " + natsURL + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -49,11 +49,11 @@ func TestCmdSidecarValidateChecksTheDeclaration(t *testing.T) {
 	}
 }
 
-// Load's own security: none path resolves nothing beyond the mode gate —
+// Load's own auth: none path resolves nothing beyond the mode gate —
 // by design, nothing security-related is touched — so it never reaches a
 // sidecar's own declaration. cmdSidecarValidate must still catch a
 // corrupted declaration itself in that mode, not only under
-// security: required.
+// auth: required.
 func TestCmdSidecarValidateCatchesBadDeclarationUnderSecurityNone(t *testing.T) {
 	dir := insecureProjectFixture(t, "api")
 	if err := os.WriteFile(filepath.Join(dir, "sidecars", "api.yaml"),
@@ -63,7 +63,7 @@ func TestCmdSidecarValidateCatchesBadDeclarationUnderSecurityNone(t *testing.T) 
 	chdir(t, dir)
 
 	if err := cmdSidecarValidate([]string{"api"}); err == nil {
-		t.Fatal("cmdSidecarValidate accepted a corrupted declaration under security: none")
+		t.Fatal("cmdSidecarValidate accepted a corrupted declaration under auth: none")
 	}
 }
 

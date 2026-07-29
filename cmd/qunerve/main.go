@@ -5,9 +5,10 @@ import (
 	"io"
 	"os"
 
+	"github.com/qunerve/qunerve/cmd/qunerve/auth"
 	"github.com/qunerve/qunerve/cmd/qunerve/broker"
-	"github.com/qunerve/qunerve/cmd/qunerve/domain"
 	"github.com/qunerve/qunerve/cmd/qunerve/project"
+	"github.com/qunerve/qunerve/cmd/qunerve/setup"
 )
 
 // Injected at build time via -ldflags (see Makefile). Resolved against
@@ -74,10 +75,12 @@ func run(args []string, stdout io.Writer) error {
 	}
 
 	switch family {
-	case "security":
-		return domain.Run(args[1:])
-	case "deployment":
-		return project.Run(args[1:])
+	case "new":
+		return setup.RunNew(args[1:])
+	case "init":
+		return setup.RunInit(args[1:])
+	case "auth":
+		return auth.Run(args[1:])
 	case "sidecar":
 		return project.RunSidecar(args[1:])
 	case "broker":

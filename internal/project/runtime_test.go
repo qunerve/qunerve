@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 func TestBuildRuntimeConfigResolvesCredentialsAndServerCA(t *testing.T) {
@@ -132,9 +132,9 @@ func TestBuildRuntimeConfigRefusesPeeringWhenPolicyDoesNotIssueIt(t *testing.T) 
 	}
 }
 
-func TestBuildRuntimeConfigUnderSecurityNoneCarriesNoSecurityMaterial(t *testing.T) {
+func TestBuildRuntimeConfigUnderAuthNoneCarriesNoAuthMaterial(t *testing.T) {
 	dir := t.TempDir()
-	writeProjectFiles(t, dir, "", "unused", SecurityNone, "nats://127.0.0.1:4222")
+	writeProjectFiles(t, dir, "", "unused", AuthNone, "nats://127.0.0.1:4222")
 	r, err := Load(dir, SidecarScope("api"), time.Now())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -150,13 +150,13 @@ func TestBuildRuntimeConfigUnderSecurityNoneCarriesNoSecurityMaterial(t *testing
 		t.Fatalf("BuildRuntimeConfig: %v", err)
 	}
 	if rc.NATSCredentials != nil || rc.ServerCA != nil || rc.ClientCertificate != nil {
-		t.Error("security: none produced security material")
+		t.Error("auth: none produced auth material")
 	}
 	if rc.Peering.TLS != nil {
-		t.Error("security: none produced peering TLS material")
+		t.Error("auth: none produced peering TLS material")
 	}
 	if !rc.Peering.Enabled {
-		t.Error("Peering.Enabled was not carried through under security: none")
+		t.Error("Peering.Enabled was not carried through under auth: none")
 	}
 }
 

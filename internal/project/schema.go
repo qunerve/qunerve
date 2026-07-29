@@ -8,7 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
 // schemaVersion is the only version any file this package reads may
@@ -16,38 +16,38 @@ import (
 // refused rather than guessed at.
 const schemaVersion = 1
 
-// SecurityMode is qunerve.yaml's security field. It is declared, never
+// AuthMode is qunerve.yaml's auth field. It is declared, never
 // inferred, so a project missing its binding — the ordinary state of a fresh
 // clone — cannot be
-// mistaken for one that never wanted security.
-type SecurityMode string
+// mistaken for one that never wanted auth.
+type AuthMode string
 
 const (
-	SecurityRequired SecurityMode = "required"
-	SecurityNone     SecurityMode = "none"
+	AuthRequired AuthMode = "required"
+	AuthNone     AuthMode = "none"
 )
 
 // defaultConnectionTimeoutMs mirrors internal/config's own default: absent
 // from qunerve.yaml, not zero.
 const defaultConnectionTimeoutMs = 5000
 
-// DeploymentConfig is the strictly decoded qunerve.yaml: identity, security
+// DeploymentConfig is the strictly decoded qunerve.yaml: identity, auth
 // mode, how clients reach the broker, and deployment-wide settings that do
 // not belong in the per-sidecar schema —
 // broker.type, connection_timeout_ms, and tracing. None of these name a
 // credential, a certificate, or a CA; every one of those is resolved from
 // the binding's root and a badge instead.
 type DeploymentConfig struct {
-	Version  int                `yaml:"version"`
-	Name     string             `yaml:"name"`
-	Security SecurityMode       `yaml:"security"`
-	Broker   BrokerDeclaration  `yaml:"broker"`
-	Tracing  TracingDeclaration `yaml:"tracing"`
+	Version int                `yaml:"version"`
+	Name    string             `yaml:"name"`
+	Auth    AuthMode           `yaml:"auth"`
+	Broker  BrokerDeclaration  `yaml:"broker"`
+	Tracing TracingDeclaration `yaml:"tracing"`
 }
 
 // BrokerDeclaration is qunerve.yaml's broker: block. ClientAuth is not a
 // field here — whether the broker demands a client certificate is decided
-// once, for the life of the domain, in the domain's own security.yaml
+// once, for the life of the domain, in the domain's own config.yaml
 // and cannot be adjusted per deployment.
 type BrokerDeclaration struct {
 	ClientURL string `yaml:"client_url"`
@@ -75,12 +75,12 @@ func (c *DeploymentConfig) validate() error {
 	if !layout.ValidName(c.Name) {
 		errs = append(errs, fmt.Errorf("name %q must be non-empty and use only letters, digits, '-', or '_'", c.Name))
 	}
-	switch c.Security {
-	case SecurityRequired, SecurityNone:
+	switch c.Auth {
+	case AuthRequired, AuthNone:
 	case "":
-		errs = append(errs, errors.New(`security is required and must be "required" or "none" — it is never inferred from a file's presence`))
+		errs = append(errs, errors.New(`auth is required and must be "required" or "none" — it is never inferred from a file's presence`))
 	default:
-		errs = append(errs, fmt.Errorf(`security %q must be "required" or "none"`, c.Security))
+		errs = append(errs, fmt.Errorf(`auth %q must be "required" or "none"`, c.Auth))
 	}
 	if err := c.validateClientURL(); err != nil {
 		errs = append(errs, err)
@@ -115,7 +115,7 @@ func (c *DeploymentConfig) effectiveConnectionTimeoutMs() int {
 	return c.Broker.ConnectionTimeoutMs
 }
 
-// validateClientURL enforces that the security mode fixes the transport:
+// validateClientURL enforces that the auth mode fixes the transport:
 // required means tls:// and none means nats://, so the two can
 // never disagree with each other.
 func (c *DeploymentConfig) validateClientURL() error {
@@ -126,14 +126,14 @@ func (c *DeploymentConfig) validateClientURL() error {
 	if err != nil {
 		return fmt.Errorf("broker.client_url is not a valid URL: %w", err)
 	}
-	switch c.Security {
-	case SecurityRequired:
+	switch c.Auth {
+	case AuthRequired:
 		if u.Scheme != "tls" {
-			return fmt.Errorf("broker.client_url must use tls:// under security: required (got %q)", u.Scheme)
+			return fmt.Errorf("broker.client_url must use tls:// under auth: required (got %q)", u.Scheme)
 		}
-	case SecurityNone:
+	case AuthNone:
 		if u.Scheme != "nats" {
-			return fmt.Errorf("broker.client_url must use nats:// under security: none (got %q)", u.Scheme)
+			return fmt.Errorf("broker.client_url must use nats:// under auth: none (got %q)", u.Scheme)
 		}
 	}
 	if u.Hostname() == "" {
@@ -144,7 +144,7 @@ func (c *DeploymentConfig) validateClientURL() error {
 
 // SidecarConfig is one sidecar's declaration: who it is, which port it
 // listens on for direct peering, and nothing more. No field here may name
-// a credential, a certificate, a CA, or any other security-material path
+// a credential, a certificate, a CA, or any other auth-material path
 // — every one of those is resolved from the binding's root and the
 // sidecar's own badge. ipc_socket_path is not an exception to
 // that rule: a Unix socket is local process wiring, not a credential
@@ -191,9 +191,9 @@ func (c *SidecarConfig) validate() error {
 	return errors.Join(errs...)
 }
 
-// Binding is the project's security.yaml: three fields, none of them
+// Binding is the project's auth.yaml: three fields, none of them
 // secret. It is never in source control, so a missing file on an otherwise
-// valid project means only that `deployment bind` has not run here yet —
+// valid project means only that `qunerve auth config` has not run here yet —
 // not that the project is broken.
 type Binding struct {
 	Version int    `yaml:"version"`
@@ -217,7 +217,7 @@ func (b *Binding) validate() error {
 
 // tlsPolicyDocument is deployment.yaml's TLS-issuance-policy snapshot, on
 // the project side of the boundary. It mirrors
-// internal/security/workspace's own policy shape rather than importing it —
+// internal/auth/workspace's own policy shape rather than importing it —
 // workspace holds the authority and is closed to this package.
 type tlsPolicyDocument struct {
 	Broker struct {
@@ -252,7 +252,7 @@ type deploymentYAMLDocument struct {
 
 // marshalDocument encodes doc as YAML with a leading comment naming the
 // file, matching the header every hand-written document in this schema
-// carries and the convention internal/security/workspace's own
+// carries and the convention internal/auth/workspace's own
 // marshalDocument already uses.
 func marshalDocument(header string, doc any) ([]byte, error) {
 	body, err := yaml.Marshal(doc)
@@ -263,7 +263,7 @@ func marshalDocument(header string, doc any) ([]byte, error) {
 }
 
 // decodeStrict reads a YAML document, rejecting unknown top-level fields so
-// a typo in security-relevant configuration fails loudly instead of
+// a typo in auth-relevant configuration fails loudly instead of
 // silently taking a default. This matches the decoding convention already
 // used across the project's other configuration (internal/config.Load);
 // unlike a badge payload, none of these documents are signed, so there is

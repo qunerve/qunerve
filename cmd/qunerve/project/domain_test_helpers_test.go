@@ -5,15 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/qunerve/qunerve/internal/security/layout"
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
 // realDeploymentFixture creates a real domain (through the production
 // workspace package, exactly as `security new` would), issues a sidecar
 // badge "api" and an operator badge "local", and writes a project bound
 // to it with a declared "api" sidecar — enough to exercise status and ctl
-// against a genuinely resolvable, security: required project.
+// against a genuinely resolvable, auth: required project.
 func realDeploymentFixture(t *testing.T, policy workspace.Policy) (projectDir string) {
 	t.Helper()
 	domainRoot := filepath.Join(t.TempDir(), "example-security")
@@ -35,12 +35,12 @@ func realDeploymentFixture(t *testing.T, policy workspace.Policy) (projectDir st
 
 	projectDir = t.TempDir()
 	depRoot := filepath.Join(domainRoot, "deployment")
-	qunerveYAML := "version: 1\nname: example\nsecurity: required\nbroker:\n  client_url: tls://127.0.0.1:4222\n"
+	qunerveYAML := "version: 1\nname: example\nauth: required\nbroker:\n  client_url: tls://127.0.0.1:4222\n"
 	if err := os.WriteFile(filepath.Join(projectDir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	securityYAML := "version: 1\ndomain: example-security\nroot: " + depRoot + "\n"
-	if err := os.WriteFile(filepath.Join(projectDir, "security.yaml"), []byte(securityYAML), 0o600); err != nil {
+	authYAML := "version: 1\ndomain: example-security\nroot: " + depRoot + "\n"
+	if err := os.WriteFile(filepath.Join(projectDir, "auth.yaml"), []byte(authYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(projectDir, "sidecars"), 0o700); err != nil {

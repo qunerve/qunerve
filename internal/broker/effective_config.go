@@ -10,8 +10,8 @@ import (
 
 	"github.com/nats-io/nats-server/v2/conf"
 
+	"github.com/qunerve/qunerve/internal/auth/layout"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/layout"
 )
 
 // forbiddenConfigKeys are the security-mode-owned top-level NATS
@@ -64,10 +64,10 @@ func checkNoForbiddenKeys(confPath string) error {
 // .qunerve/run/broker-effective.conf: an
 // include of the tracked, user-owned file (relative to .qunerve/run/ —
 // see the note on include path resolution below), followed — under
-// security: required — by the tls, operator, system_account, and resolver
+// auth: required — by the tls, operator, system_account, and resolver
 // stanzas rendered from the resolved deployment's verified broker posture
 // and the normative layout (ca_file/verify only when the policy requires
-// client authentication). Under security: none, only the include; the
+// client authentication). Under auth: none, only the include; the
 // project has no security material to render.
 //
 // It renders exclusively from resolved.BrokerRenderSnapshot(), never from
@@ -142,7 +142,7 @@ func RenderEffectiveConfig(resolved *project.Resolved) ([]byte, error) {
 
 	var buf bytes.Buffer
 	buf.WriteString(includeLine)
-	buf.WriteString("\n# Rendered from broker-security.yaml and the normative layout.\n")
+	buf.WriteString("\n# Rendered from broker-auth.yaml and the normative layout.\n")
 	buf.Write(fragment.Bytes())
 	return buf.Bytes(), nil
 }
@@ -150,7 +150,7 @@ func RenderEffectiveConfig(resolved *project.Resolved) ([]byte, error) {
 // WriteEffectiveConfig renders and atomically publishes
 // .qunerve/run/broker-effective.conf, replacing any previous render — this
 // file is a generated runtime artifact regenerated on every call, unlike
-// the project's own security.yaml binding, which is never replaced.
+// the project's own auth.yaml binding, which is never replaced.
 func WriteEffectiveConfig(resolved *project.Resolved) error {
 	body, err := RenderEffectiveConfig(resolved)
 	if err != nil {

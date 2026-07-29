@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/qunerve/qunerve/internal/auth/badge"
+	"github.com/qunerve/qunerve/internal/auth/layout"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/security/badge"
-	"github.com/qunerve/qunerve/internal/security/layout"
 )
 
 // TrustMaterial is the public trust anchors a badge is checked against:

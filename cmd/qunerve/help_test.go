@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -54,7 +55,7 @@ func TestRootHelpListsEveryFamilyExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run(nil) = %v, want success", err)
 	}
-	for _, family := range []string{"security", "deployment", "sidecar", "broker", "ctl", "status", "version"} {
+	for _, family := range []string{"new", "init", "auth", "sidecar", "broker", "ctl", "status", "version"} {
 		n := strings.Count(out, "\n  "+family)
 		if n != 1 {
 			t.Errorf("root help mentions %q as a command %d times, want exactly 1:\n%s", family, n, out)
@@ -65,17 +66,18 @@ func TestRootHelpListsEveryFamilyExactlyOnce(t *testing.T) {
 // dispatchLevels is every command path the CLI currently offers scoped
 // help for, split on spaces into a command path.
 var dispatchLevels = []string{
-	"security",
-	"security new",
-	"security badge",
-	"security badge new",
-	"security badge reissue",
-	"security cert",
-	"security cert reissue",
-	"security status",
-	"deployment",
-	"deployment new",
-	"deployment bind",
+	"new",
+	"init",
+	"auth",
+	"auth new",
+	"auth init",
+	"auth config",
+	"auth badge",
+	"auth badge new",
+	"auth badge reissue",
+	"auth cert",
+	"auth cert reissue",
+	"auth status",
 	"sidecar",
 	"sidecar new",
 	"sidecar validate",
@@ -271,6 +273,23 @@ func TestUnknownTopLevelCommandPointsToRootHelp(t *testing.T) {
 	}
 }
 
+// TestRemovedCommandsAreRejectedAsUnknown proves the pre-rename `security`
+// family and the removed `deployment` family are rejected as unknown
+// top-level commands rather than acting as aliases for their replacements.
+func TestRemovedCommandsAreRejectedAsUnknown(t *testing.T) {
+	for _, family := range []string{"security", "deployment"} {
+		t.Run(family, func(t *testing.T) {
+			_, err := runCapture(t, []string{family})
+			if err == nil {
+				t.Fatalf("run([%s]) succeeded, want it rejected as unknown", family)
+			}
+			if !strings.Contains(err.Error(), fmt.Sprintf("unknown subcommand %q", family)) {
+				t.Errorf("run([%s]) error = %v, want it named as unknown", family, err)
+			}
+		})
+	}
+}
+
 // TestUnknownNestedCommandPointsToNearestValidParent spot-checks the
 // nearest-valid-parent hint at a few different nesting depths across
 // different families — one level deep (security bogus), two levels deep
@@ -281,10 +300,9 @@ func TestUnknownNestedCommandPointsToNearestValidParent(t *testing.T) {
 		args []string
 		hint string
 	}{
-		{[]string{"security", "bogus"}, "Run 'qunerve help security' for usage."},
-		{[]string{"security", "badge", "bogus"}, "Run 'qunerve help security badge' for usage."},
-		{[]string{"security", "cert", "bogus"}, "Run 'qunerve help security cert' for usage."},
-		{[]string{"deployment", "bogus"}, "Run 'qunerve help deployment' for usage."},
+		{[]string{"auth", "bogus"}, "Run 'qunerve help auth' for usage."},
+		{[]string{"auth", "badge", "bogus"}, "Run 'qunerve help auth badge' for usage."},
+		{[]string{"auth", "cert", "bogus"}, "Run 'qunerve help auth cert' for usage."},
 		{[]string{"sidecar", "bogus"}, "Run 'qunerve help sidecar' for usage."},
 		{[]string{"broker", "bogus"}, "Run 'qunerve help broker' for usage."},
 		{[]string{"broker", "config", "bogus"}, "Run 'qunerve help broker config' for usage."},
@@ -316,8 +334,8 @@ func TestInvalidHelpPathPointsToNearestValidParent(t *testing.T) {
 		hint string
 	}{
 		{[]string{"help", "bogus"}, "Run 'qunerve --help' for usage."},
-		{[]string{"help", "security", "bogus"}, "Run 'qunerve help security' for usage."},
-		{[]string{"help", "security", "badge", "bogus"}, "Run 'qunerve help security badge' for usage."},
+		{[]string{"help", "auth", "bogus"}, "Run 'qunerve help auth' for usage."},
+		{[]string{"help", "auth", "badge", "bogus"}, "Run 'qunerve help auth badge' for usage."},
 		{[]string{"help", "broker", "config", "bogus"}, "Run 'qunerve help broker config' for usage."},
 	}
 	for _, tt := range tests {

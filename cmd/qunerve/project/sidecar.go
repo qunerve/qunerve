@@ -58,8 +58,8 @@ func discoverProjectDir() (string, error) {
 }
 
 // cmdSidecarNew implements `qunerve sidecar new <name>`. It writes only the
-// sidecar's project declaration and creates no security material. The
-// security domain issues its badge separately through
+// sidecar's project declaration and creates no auth material. The
+// auth domain issues its badge separately through
 // `security badge new sidecar <name>`.
 func cmdSidecarNew(args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
@@ -81,14 +81,14 @@ func cmdSidecarNew(args []string) error {
 
 	fmt.Printf("declared sidecar %q at %s\n", name, sidecarPath)
 	fmt.Println()
-	fmt.Println("Next, if this project's security is required:")
-	fmt.Printf("  cd <security domain> && qunerve security badge new sidecar %s\n", name)
+	fmt.Println("Next, if this project's auth is required:")
+	fmt.Printf("  cd <auth domain> && qunerve auth badge new sidecar %s\n", name)
 	fmt.Printf("  qunerve sidecar validate %s\n", name)
 	return nil
 }
 
 // cmdSidecarValidate implements `qunerve sidecar validate <name>`: it
-// resolves the sidecar's own declaration and — under security: required —
+// resolves the sidecar's own declaration and — under auth: required —
 // its badge through the same SidecarScope loader used by `sidecar start`,
 // without starting anything.
 func cmdSidecarValidate(args []string) error {
@@ -104,12 +104,12 @@ func cmdSidecarValidate(args []string) error {
 	if err != nil {
 		return err
 	}
-	// Load's own security: none path resolves nothing beyond the mode
-	// gate — by design, nothing security-related is touched — so it never
+	// Load's own auth: none path resolves nothing beyond the mode
+	// gate — by design, nothing auth-related is touched — so it never
 	// reaches this sidecar's own declaration. LoadSidecarConfig is called
 	// unconditionally here so validate actually validates the
 	// declaration's own fields (node.id, ipc_socket_path, peering) in
-	// either mode, not only under security: required.
+	// either mode, not only under auth: required.
 	if _, err := iproject.LoadSidecarConfig(projectDir, name); err != nil {
 		return err
 	}

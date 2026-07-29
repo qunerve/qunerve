@@ -154,7 +154,7 @@ func startBrokerLocked(projectDir string) error {
 	}
 	snap := resolved.BrokerRenderSnapshot()
 	if snap.Insecure {
-		fmt.Println("WARNING: security: none — this broker will run unsecured (anonymous, plaintext NATS)")
+		fmt.Println("WARNING: auth: none — this broker will run unsecured (anonymous, plaintext NATS)")
 	}
 
 	if err := ibroker.WriteEffectiveConfig(resolved); err != nil {

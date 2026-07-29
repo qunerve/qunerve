@@ -5,37 +5,6 @@ import (
 	"io"
 )
 
-const deploymentHelpText = `Create or bind a deployment project.
-
-Usage:
-  qunerve deployment new <name> [--security <path>] [--broker-url <url>]
-  qunerve deployment bind --security <path>
-
-Run 'qunerve help deployment <command>' for command-specific help.
-`
-
-const deploymentNewHelpText = `Create a new deployment project.
-
-Usage:
-  qunerve deployment new <name> [--security <path>] [--broker-url <url>]
-
-Options:
-  --security <path>    a security domain root or a delivered deployment/ tree (omit for security: none)
-  --broker-url <url>   override broker.client_url (default: loopback, matching the security mode)
-
-Example:
-  qunerve deployment new example --security ../example-security
-`
-
-const deploymentBindHelpText = `Bind an existing, unbound project to a security domain.
-
-Usage:
-  qunerve deployment bind --security <path>
-
-Must run from inside an existing, unbound project — the shape of a fresh
-clone. Writes only security.yaml.
-`
-
 const sidecarHelpText = `Declare and manage local sidecar processes.
 
 Usage:
@@ -58,7 +27,7 @@ Usage:
 
 Must run from inside a project directory. Writes only the sidecar's
 project declaration; issue its badge separately with
-'qunerve security badge new sidecar <name>'.
+'qunerve auth badge new sidecar <name>'.
 `
 
 const sidecarValidateHelpText = `Validate a declared sidecar's configuration and, if required, its badge.
@@ -133,7 +102,7 @@ Usage:
   qunerve ctl <name> status
 
 Must run from inside a project directory. <name> names an operator
-resolved through this project's own security binding.
+resolved through this project's own auth binding.
 
 Run 'qunerve help ctl <command>' for command-specific help.
 `
@@ -156,31 +125,13 @@ names and the broker it would reach — never a credential, private key,
 badge payload, or JWT body.
 `
 
-const statusHelpText = `Inspect project security resolution.
+const statusHelpText = `Inspect project auth resolution.
 
 Usage:
   qunerve status
 
 Must run from inside a project directory. Performs no write.
 `
-
-// Help writes deployment's own scoped help for path — the command words
-// following "deployment" — to w.
-func Help(w io.Writer, path []string) error {
-	if len(path) == 0 {
-		fmt.Fprint(w, deploymentHelpText)
-		return nil
-	}
-	switch path[0] {
-	case "new":
-		fmt.Fprint(w, deploymentNewHelpText)
-	case "bind":
-		fmt.Fprint(w, deploymentBindHelpText)
-	default:
-		return fmt.Errorf("unknown deployment subcommand %q (expected new or bind)\nRun 'qunerve help deployment' for usage.", path[0])
-	}
-	return nil
-}
 
 // SidecarHelp writes sidecar's own scoped help for path — the command
 // words following "sidecar" — to w.

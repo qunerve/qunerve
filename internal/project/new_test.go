@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/security/workspace"
+	"github.com/qunerve/qunerve/internal/auth/workspace"
 )
 
-func TestNewCreatesSecurityNoneProject(t *testing.T) {
+func TestNewCreatesAuthNoneProject(t *testing.T) {
 	parent := t.TempDir()
 	target := filepath.Join(parent, "example")
 
@@ -27,10 +27,10 @@ func TestNewCreatesSecurityNoneProject(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	if !r.Insecure {
-		t.Error("New with no --security produced a project that isn't security: none")
+		t.Error("New with no --auth produced a project that isn't auth: none")
 	}
-	if _, statErr := os.Stat(filepath.Join(target, "security.yaml")); statErr == nil {
-		t.Error("New with no --security wrote security.yaml")
+	if _, statErr := os.Stat(filepath.Join(target, "auth.yaml")); statErr == nil {
+		t.Error("New with no --auth wrote auth.yaml")
 	}
 	for _, want := range []string{"qunerve.yaml", ".gitignore", "sidecars", filepath.Join("broker", "broker.conf")} {
 		if _, statErr := os.Stat(filepath.Join(target, want)); statErr != nil {
@@ -39,7 +39,7 @@ func TestNewCreatesSecurityNoneProject(t *testing.T) {
 	}
 }
 
-// TestNewSeedsBrokerConfLoopbackAndJetStreamDefaults proves deployment new
+// TestNewSeedsBrokerConfLoopbackAndJetStreamDefaults proves project creation
 // writes the development defaults into broker/broker.conf, not the placeholder
 // comment it used to: a fresh project must be loopback-ready
 // and JetStream-enabled without an edit, since nothing in the CLI's own
@@ -56,7 +56,7 @@ func TestNewSeedsBrokerConfLoopbackAndJetStreamDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read broker.conf: %v", err)
 	}
-	want := "# Bind the generated development broker to loopback only.\n" +
+	want := "# Configure the generated development broker to loopback only.\n" +
 		"host: 127.0.0.1\n" +
 		"port: 4222\n" +
 		"\n" +
@@ -69,13 +69,13 @@ func TestNewSeedsBrokerConfLoopbackAndJetStreamDefaults(t *testing.T) {
 	}
 }
 
-func TestNewCreatesSecurityRequiredProjectThatStarts(t *testing.T) {
+func TestNewCreatesAuthRequiredProjectThatStarts(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
 	parent := t.TempDir()
 	target := filepath.Join(parent, "example")
 
 	if err := New(NewOptions{
-		Name: "example", Target: target, SecurityArg: domainRoot, InvocationDir: parent,
+		Name: "example", Target: target, AuthArg: domainRoot, InvocationDir: parent,
 	}); err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -85,29 +85,29 @@ func TestNewCreatesSecurityRequiredProjectThatStarts(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	if r.Insecure {
-		t.Error("New with --security produced an Insecure project")
+		t.Error("New with --auth produced an Insecure project")
 	}
 }
 
-// `deployment new example --security ./example-security` must produce a root that
-// resolves from the project, not from wherever deployment new happened to
+// Project creation with a relative auth argument must produce a root that
+// resolves from the project, not from wherever project creation happened to
 // be invoked.
-func TestNewRelativeSecurityArgProducesRootThatResolvesFromProject(t *testing.T) {
+func TestNewRelativeAuthArgProducesRootThatResolvesFromProject(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy()) // .../<tmp>/example-security
 	parent := filepath.Dir(domainRoot)
 	target := filepath.Join(parent, "example")
 	rel := "./" + filepath.Base(domainRoot)
 
 	if err := New(NewOptions{
-		Name: "example", Target: target, SecurityArg: rel, InvocationDir: parent,
+		Name: "example", Target: target, AuthArg: rel, InvocationDir: parent,
 	}); err != nil {
 		t.Fatalf("New: %v", err)
 	}
 
-	binding := mustReadFile(t, filepath.Join(target, "security.yaml"))
+	binding := mustReadFile(t, filepath.Join(target, "auth.yaml"))
 	wantFragment := filepath.Join("..", filepath.Base(domainRoot), "deployment")
 	if !strings.Contains(string(binding), wantFragment) {
-		t.Errorf("security.yaml root does not contain %q:\n%s", wantFragment, binding)
+		t.Errorf("auth.yaml root does not contain %q:\n%s", wantFragment, binding)
 	}
 
 	elsewhere := t.TempDir()
@@ -139,12 +139,12 @@ func TestNewRefusesNonEmptyTarget(t *testing.T) {
 	// Refused up front by checkEmptyTarget, not merely as a side effect of
 	// publishTarget's final os.Remove also refusing a non-empty directory —
 	// the two would otherwise mask each other in this test.
-	if !strings.Contains(err.Error(), "deployment new never writes into an existing populated directory") {
+	if !strings.Contains(err.Error(), "project creation never writes into an existing populated directory") {
 		t.Errorf("error does not come from the early empty-target check: %v", err)
 	}
 }
 
-// Unlike security new, deployment new allows an already-existing, empty
+// Unlike domain creation, project creation allows an already-existing, empty
 // target because project creation owns an empty target directory.
 func TestNewAllowsEmptyExistingTargetDirectory(t *testing.T) {
 	parent := t.TempDir()
@@ -161,14 +161,14 @@ func TestNewAllowsEmptyExistingTargetDirectory(t *testing.T) {
 func TestNewRefusesIncompleteDeploymentAndCreatesNothing(t *testing.T) {
 	parent := t.TempDir()
 	target := filepath.Join(parent, "example")
-	garbage := t.TempDir() // no deployment.yaml, no security.yaml
+	garbage := t.TempDir() // no deployment.yaml, no auth.yaml
 
-	err := New(NewOptions{Name: "example", Target: target, SecurityArg: garbage, InvocationDir: parent})
+	err := New(NewOptions{Name: "example", Target: target, AuthArg: garbage, InvocationDir: parent})
 	if err == nil {
-		t.Fatal("New accepted a --security path that is neither a domain nor a deployment root")
+		t.Fatal("New accepted an --auth path that is neither a domain nor a deployment root")
 	}
 	if _, statErr := os.Stat(target); statErr == nil {
-		t.Error("New left a partial project behind after refusing an invalid --security")
+		t.Error("New left a partial project behind after refusing an invalid --auth")
 	}
 }
 
@@ -181,7 +181,7 @@ func TestNewCreatesNoIdentitiesAndWritesNothingIntoTheDomain(t *testing.T) {
 	parent := t.TempDir()
 	target := filepath.Join(parent, "example")
 	if err := New(NewOptions{
-		Name: "example", Target: target, SecurityArg: domainRoot, InvocationDir: parent,
+		Name: "example", Target: target, AuthArg: domainRoot, InvocationDir: parent,
 	}); err != nil {
 		t.Fatalf("New: %v", err)
 	}
