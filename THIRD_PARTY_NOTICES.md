@@ -30,7 +30,7 @@ upstream license and NOTICE texts.
   v0.0.0-20260526163538-3dc84a4a5aaa
 - `google.golang.org/genproto/googleapis/rpc`
   v0.0.0-20260526163538-3dc84a4a5aaa
-- `google.golang.org/grpc` v1.82.0
+- `google.golang.org/grpc` v1.82.1
 
 The full Apache License 2.0 text is included in the root `LICENSE`.
 
