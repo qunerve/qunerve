@@ -28,7 +28,7 @@ func Run(args []string) error {
 	case "bind":
 		return cmdBind(args[1:])
 	default:
-		return fmt.Errorf("unknown deployment subcommand %q (expected new or bind)", args[0])
+		return fmt.Errorf("unknown deployment subcommand %q (expected new or bind)\nRun 'qunerve help deployment' for usage.", args[0])
 	}
 }
 

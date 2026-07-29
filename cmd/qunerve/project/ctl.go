@@ -31,7 +31,7 @@ func RunCtl(args []string) error {
 	case "status":
 		return cmdCtlStatus(name, args[2:])
 	default:
-		return fmt.Errorf("unknown ctl subcommand %q (expected validate or status)", args[1])
+		return fmt.Errorf("unknown ctl subcommand %q (expected validate or status)\nRun 'qunerve help ctl' for usage.", args[1])
 	}
 }
 

@@ -24,7 +24,7 @@ func runBadge(args []string) error {
 	case "reissue":
 		return cmdBadgeReissue(args[1:])
 	default:
-		return fmt.Errorf("unknown security badge subcommand %q (expected new or reissue)", args[0])
+		return fmt.Errorf("unknown security badge subcommand %q (expected new or reissue)\nRun 'qunerve help security badge' for usage.", args[0])
 	}
 }
 

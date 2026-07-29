@@ -4,29 +4,72 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/qunerve/qunerve.svg)](https://pkg.go.dev/github.com/qunerve/qunerve)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Qunerve is a lightweight, NATS-native distributed application runtime for Go.
-Applications use one contract for synchronous invocation, durable events,
-coordination state, identity, and trace propagation.
+Qunerve is a lightweight runtime that serves as the shared nervous system for
+distributed applications: a backbone for connectivity, coordination, and
+governance across services. It provides one consistent contract for
+communication, durable messaging, discovery, shared state, secure identity,
+policy enforcement, routing, and tracing.
+
+Our mission is to make distributed systems, including AI-powered services and
+agents, simpler to build, connect, govern, and operate.
+
+## Why Qunerve
+
+Distributed applications repeatedly assemble the same infrastructure:
+service calls, messaging, discovery, shared state, identity, authorization,
+routing, lifecycle handling, and telemetry. When each service integrates
+these concerns independently, application code accumulates infrastructure
+plumbing and failure behavior becomes inconsistent across the system.
+
+Qunerve moves those shared concerns into a runtime boundary. Applications use
+explicit operations to invoke services, publish and consume events, and work
+with coordination state. The runtime handles registration, discovery,
+delivery, routing, identity, policy enforcement, trace propagation, and
+recovery behavior consistently across services.
 
 Qunerve supports two runtime shapes:
 
-- **Sidecar:** applications use gRPC over a local Unix socket.
-- **Embedded:** Go applications link the same runtime engine in process.
+- **Sidecar:** applications in any language with gRPC and Protobuf support
+  connect to a local runtime over a Unix socket.
+- **Embedded:** Go applications link the same runtime engine directly into
+  their process and remove the local IPC hop.
 
 > [!WARNING]
 > Qunerve is pre-1.0. APIs, configuration, and operational behavior may change
 > before a stable release. It has not yet established production-scale or
 > independent security-audit evidence.
 
+## What makes Qunerve different
+
+| Value | What it means |
+|---|---|
+| **One application contract** | Service invocation, durable events, coordination state, discovery, identity, policy, and tracing follow one runtime model instead of separate service-level integrations. |
+| **One engine, two runtime shapes** | Sidecar and embedded deployments share the same core behavior. Teams can cross language and process boundaries through the sidecar or run in process with Go. |
+| **Coordinated routing with a direct path** | Unary service calls normally use coordinated routing and can use authenticated direct peer sessions when available, with safe fallback before delivery is attempted. |
+| **Durability and concurrency built in** | Events use durable, at-least-once delivery. Shared coordination state supports compare-and-swap updates for race-safe distributed decisions. |
+| **Identity and governance at the runtime boundary** | Scoped identities, encrypted transport, permission boundaries, distributed desired state, and local admission checks apply consistently before application delivery. |
+| **A complete local operational flow** | The CLI creates security domains and deployment projects, supervises brokers and sidecars, validates configuration, reports status, and supports deliberate identity and certificate reissuance. |
+
 ## What works today
 
-- Synchronous service invocation over NATS request/reply.
-- Durable publish/subscribe and key-value state through JetStream.
-- Sidecar and embedded Go clients with the same application-facing contract.
-- OTLP trace export and propagation across runtime boundaries.
-- A Qunerve-managed, embedded NATS server with lifecycle supervision.
-- Security-domain creation, scoped NATS credentials, TLS, and broker mTLS.
-- Identity-bound, mutually authenticated direct peering with broker fallback.
+- **Service invocation:** register named services, distribute calls across
+  replicas, and serve requests without applications hosting network servers.
+- **Durable messaging:** publish events and consume them through
+  load-balanced consumer groups with at-least-once delivery.
+- **Coordination state:** store small shared values with versioned,
+  compare-and-swap updates.
+- **Discovery and routing:** discover registered services, route calls through
+  the shared backbone, and optionally establish reusable direct peer sessions.
+- **Runtime governance:** reconcile durable desired state locally, enforce
+  global or service-scoped invocation blocks, and retain the last valid policy
+  through temporary disconnection.
+- **Security:** create certificate authorities, issue signed identity badges,
+  use scoped credentials, enforce TLS or broker mTLS, and authenticate direct
+  peers with dedicated identities.
+- **Observability:** propagate W3C trace context across invocation and event
+  boundaries and export traces through OpenTelemetry.
+- **Local operations:** run a lifecycle-supervised embedded broker, manage
+  detached sidecars, inspect status and logs, and detect configuration drift.
 
 ## Requirements
 
@@ -45,6 +88,7 @@ Install the latest source version:
 ```console
 go install github.com/qunerve/qunerve/cmd/qunerve@latest
 qunerve version
+qunerve --help
 ```
 
 Or build from a checkout:
@@ -54,7 +98,17 @@ git clone https://github.com/qunerve/qunerve.git
 cd qunerve
 make build
 ./bin/qunerve version
+./bin/qunerve --help
 ```
+
+`qunerve version` (or `qunerve --version`) reports the resolved build
+identity: a tagged release, a Make-built repository revision, an
+installed module version, or `dev` plus the available VCS revision for a
+plain `go build`. Include its output when filing an issue.
+
+`qunerve --help`, `qunerve -h`, and bare `qunerve` all print the command
+inventory; `qunerve help <command>` (or `qunerve <command> --help`)
+prints detailed help for one command.
 
 ## Secure quickstart
 
@@ -94,7 +148,12 @@ behavior, see [qunerve-examples](https://github.com/qunerve/qunerve-examples).
 
 ## Runtime contract
 
-Application code depends on the root Go SDK contract:
+The sidecar exposes a language-neutral gRPC and Protobuf contract over a local
+Unix socket. Applications can generate clients for any language supported by
+gRPC without importing Qunerve's runtime internals.
+
+Go applications can use the official SDK. Its root contract is independent of
+the chosen runtime shape:
 
 ```go
 import qunerve "github.com/qunerve/qunerve/pkg/sdk/go"
@@ -109,24 +168,30 @@ import (
 )
 ```
 
-The root SDK stays transport-independent. Sidecar applications link the gRPC
-client; embedded applications link the runtime engine and broker adapters.
+Sidecar applications use a local gRPC client. Embedded Go applications link
+the runtime engine directly. Both shapes expose the same application
+operations and share the same core behavior.
 
 ## Architecture
 
 Qunerve follows a hexagonal dependency direction:
 
 ```text
-application
-    |
-    v
-Go SDK contract
-    |
-    v
-runtime core <--- ports <--- adapters
-    |                         |
-    +--- sidecar transport    +--- NATS, peering, tracing
-    +--- embedded runtime
+Any-language application             Go application
+          |                                |
+          v                                v
+ gRPC and Protobuf                    Go SDK contract
+          |                                |
+          v                                v
+  sidecar runtime --------------> shared runtime core
+                                         |
+                                         v
+                                  ports and adapters
+                                         |
+                        +----------------+----------------+
+                        |                |                |
+                  managed broker    direct peers    state, control,
+                                                    and tracing
 ```
 
 Core packages do not import gRPC, generated protocol packages, or process
@@ -157,8 +222,12 @@ make proto
 
 ## Project status and limitations
 
-Qunerve currently focuses on one Go/NATS runtime foundation. It does not yet
-claim:
+The runtime is implemented in Go and currently uses NATS and JetStream as its
+supported operational foundation. The official application SDK is currently
+Go, while sidecar clients can be generated from the language-neutral Protobuf
+contract.
+
+Qunerve does not yet claim:
 
 - Windows support or native SDKs beyond Go.
 - A high-availability managed broker topology.

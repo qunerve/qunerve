@@ -17,7 +17,7 @@ func runCert(args []string) error {
 	case "reissue":
 		return cmdCertReissue(args[1:])
 	default:
-		return fmt.Errorf("unknown security cert subcommand %q (expected reissue)", args[0])
+		return fmt.Errorf("unknown security cert subcommand %q (expected reissue)\nRun 'qunerve help security cert' for usage.", args[0])
 	}
 }
 

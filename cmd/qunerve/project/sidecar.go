@@ -37,7 +37,7 @@ func RunSidecar(args []string) error {
 	case "rm":
 		return cmdSidecarRm(args[1:])
 	default:
-		return fmt.Errorf("unknown sidecar subcommand %q (expected new, validate, start, ps, logs, restart, stop, or rm)", args[0])
+		return fmt.Errorf("unknown sidecar subcommand %q (expected new, validate, start, ps, logs, restart, stop, or rm)\nRun 'qunerve help sidecar' for usage.", args[0])
 	}
 }
 

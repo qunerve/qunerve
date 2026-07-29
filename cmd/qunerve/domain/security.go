@@ -30,7 +30,7 @@ func Run(args []string) error {
 	case "status":
 		return cmdStatus(args[1:])
 	default:
-		return fmt.Errorf("unknown security subcommand %q (expected new, badge, cert, or status)", args[0])
+		return fmt.Errorf("unknown security subcommand %q (expected new, badge, cert, or status)\nRun 'qunerve help security' for usage.", args[0])
 	}
 }
 

@@ -24,7 +24,7 @@ func cmdConfig(args []string) error {
 	case "validate":
 		return cmdConfigValidate(args[1:])
 	default:
-		return fmt.Errorf("unknown broker config subcommand %q (expected show or validate)", args[0])
+		return fmt.Errorf("unknown broker config subcommand %q (expected show or validate)\nRun 'qunerve help broker config' for usage.", args[0])
 	}
 }
 

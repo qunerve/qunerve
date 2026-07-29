@@ -40,7 +40,7 @@ func Run(args []string) error {
 	case "stop":
 		return cmdStop(args[1:])
 	default:
-		return fmt.Errorf("unknown broker subcommand %q (expected config, start, status, logs, restart, or stop)", args[0])
+		return fmt.Errorf("unknown broker subcommand %q (expected config, start, status, logs, restart, or stop)\nRun 'qunerve help broker' for usage.", args[0])
 	}
 }
 
