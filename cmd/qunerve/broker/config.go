@@ -1,14 +1,11 @@
 package broker
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"time"
-
-	ibroker "github.com/qunerve/qunerve/internal/broker"
-	iproject "github.com/qunerve/qunerve/internal/project"
 )
 
 // ConfigUsage is the one-line summary for `qunerve broker config`.
@@ -47,11 +44,7 @@ func cmdConfigShow(args []string) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := iproject.Load(projectDir, iproject.BrokerScope(), time.Now())
-	if err != nil {
-		return err
-	}
-	body, err := ibroker.RenderEffectiveConfig(resolved)
+	body, err := newLifecycleService().ShowConfig(context.Background(), projectDir)
 	if err != nil {
 		return err
 	}
@@ -76,14 +69,7 @@ func cmdConfigValidate(args []string) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := iproject.Load(projectDir, iproject.BrokerScope(), time.Now())
-	if err != nil {
-		return err
-	}
-	if err := ibroker.WriteEffectiveConfig(resolved); err != nil {
-		return err
-	}
-	if err := ibroker.ValidateDevelopmentPosture(resolved); err != nil {
+	if err := newLifecycleService().ValidateConfig(context.Background(), projectDir); err != nil {
 		return err
 	}
 	fmt.Println("broker config: OK")

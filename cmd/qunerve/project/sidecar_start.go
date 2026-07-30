@@ -138,7 +138,7 @@ func runSidecarDetached(projectDir, sidecarName, instanceName string) error {
 	}
 
 	id := instanceIDFor(sidecarName, instanceName)
-	handle, err := cliprocess.Claim(id)
+	handle, err := cliprocess.Claim(context.Background(), id)
 	if err != nil {
 		return err
 	}

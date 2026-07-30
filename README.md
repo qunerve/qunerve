@@ -144,7 +144,7 @@ and account trust, a scoped sidecar badge, a bound deployment, and a managed
 broker. No credentials or certificates are hand-written.
 
 For complete application flows, including direct peering and broker-outage
-behavior, see [qunerve-examples](https://github.com/qunerve/qunerve-examples).
+behavior, see [examples](https://github.com/qunerve/examples).
 
 ## Runtime contract
 

@@ -16,7 +16,28 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	ibroker "github.com/qunerve/qunerve/internal/broker"
+	"github.com/qunerve/qunerve/internal/broker/lifecycle"
 )
+
+var execPath = os.Executable
+var testLifecycleServiceFactory func() *lifecycle.Service
+
+func newLifecycleService() *lifecycle.Service {
+	if testLifecycleServiceFactory != nil {
+		return testLifecycleServiceFactory()
+	}
+	return lifecycle.NewService(
+		ibroker.EnvAdapter{},
+		ibroker.SupervisorAdapter{
+			ExecPath: execPath,
+		},
+		ibroker.ControlAdapter{},
+		ibroker.ProvisionerAdapter{},
+		lifecycle.DefaultPolicy(),
+	)
+}
 
 // Usage is the one-line summary main prints for `qunerve broker`.
 const Usage = "usage: qunerve broker <config|start|status|logs|restart|stop> [flags]"

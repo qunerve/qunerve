@@ -69,7 +69,7 @@ func shrinkRegistrationTimings(t *testing.T, interval, deadline time.Duration) {
 // ProjectRoot and LaunchIdentifier.
 func claimRealRegistration(t *testing.T, id string, meta cliprocess.BrokerMetadata) string {
 	t.Helper()
-	h, launchID, err := cliprocess.ClaimBroker(id)
+	h, launchID, err := cliprocess.ClaimBroker(context.Background(), id, func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatalf("ClaimBroker: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestWaitForPendingRegistrationSucceedsAfterDelayedFinalize(t *testing.T) {
 	setRunDir(t)
 	shrinkRegistrationTimings(t, 5*time.Millisecond, 2*time.Second)
 
-	h, launchID, err := cliprocess.ClaimBroker("broker")
+	h, launchID, err := cliprocess.ClaimBroker(context.Background(), "broker", func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestWaitForPendingRegistrationSucceedsAfterDelayedFinalize(t *testing.T) {
 
 func TestVerifyRegistrationMatchRefusesWrongPID(t *testing.T) {
 	setRunDir(t)
-	h, launchID, err := cliprocess.ClaimBroker("broker")
+	h, launchID, err := cliprocess.ClaimBroker(context.Background(), "broker", func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatal(err)
 	}

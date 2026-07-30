@@ -1,9 +1,9 @@
 GOPATH_BIN := $(shell go env GOPATH)/bin
 export PATH := $(GOPATH_BIN):$(PATH)
 
-.PHONY: all build proto test vet fmt-check engine-import-check sdk-import-check auth-import-check setup-import-check coverage coverage-check clean
+.PHONY: all generate check test build e2e engine-import-check lifecycle-import-check test-lifecycle-import-check-fails auth-import-check setup-import-check sdk-import-check coverage coverage-check clean
 
-all: proto build test
+all: proto build test lifecycle-import-check test-lifecycle-import-check-fails
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -40,6 +40,26 @@ engine-import-check:
 		echo "engine-import-check FAILED — internal/core/engine depends on:"; echo "$$bad"; exit 1; \
 	fi; \
 	echo "engine-import-check OK"
+
+lifecycle-import-check:
+	@deps=$$(go list -deps ./internal/broker/lifecycle) || { echo 'lifecycle-import-check FAILED — cannot resolve ./internal/broker/lifecycle'; exit 1; }; \
+	pkgdeps=$$(echo "$$deps" | grep -v 'github.com/qunerve/qunerve/internal/broker/lifecycle$$'); \
+	bad=$$(echo "$$pkgdeps" | grep -E 'github.com/qunerve/qunerve/internal/cliprocess|github.com/qunerve/qunerve/internal/broker|github.com/qunerve/qunerve/internal/project|github.com/qunerve/qunerve/internal/adapter|github.com/qunerve/qunerve/api|google.golang.org/grpc|github.com/nats-io/nats-server|github.com/nats-io/nats\.go|github.com/golang-jwt/jwt|github.com/nats-io/jwt/v2|github.com/nats-io/nkeys|gopkg\.in/yaml|^os/exec$$|^os/signal$$|^golang.org/x/sys/unix$$|github.com/qunerve/qunerve/cmd/qunerve' || true); \
+	direct_sys=$$(go list -f '{{join .Imports "\n"}}' ./internal/broker/lifecycle | grep -E '^syscall$$' || true); \
+	bad="$$bad$$direct_sys"; \
+	if [ -n "$$bad" ] && [ "$$bad" != "" ]; then \
+		echo "lifecycle-import-check FAILED — internal/broker/lifecycle depends on:"; echo "$$bad"; exit 1; \
+	fi; \
+	echo "lifecycle-import-check OK"
+
+test-lifecycle-import-check-fails:
+	@trap 'rm -f internal/broker/lifecycle/forbidden_import_test_dummy.go' EXIT; \
+	echo "package lifecycle\nimport _ \"os/exec\"" > internal/broker/lifecycle/forbidden_import_test_dummy.go; \
+	if make lifecycle-import-check >/dev/null 2>&1; then \
+		echo "test-lifecycle-import-check-fails FAILED: check passed despite forbidden import"; exit 1; \
+	else \
+		echo "test-lifecycle-import-check-fails OK (correctly caught forbidden import)"; \
+	fi
 
 # Security directionality: the security domain produces security material and
 # the deployment project consumes it. Project-side code may import layout and

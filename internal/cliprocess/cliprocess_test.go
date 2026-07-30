@@ -1,6 +1,7 @@
 package cliprocess
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -32,9 +33,9 @@ func deadPID(t *testing.T) int {
 func TestClaimFinalizeListDeregister(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
@@ -67,27 +68,27 @@ func TestClaimFinalizeListDeregister(t *testing.T) {
 func TestClaimRejectsDuplicateWhileAlive(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("first Claim() = %v, want success", err)
+		t.Fatalf("first Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
 	}
 
-	if _, err := Claim("payment"); err == nil {
-		t.Fatal("second Claim() = nil, want ErrAlreadyRunning")
+	if _, err := Claim(context.Background(), "payment"); err == nil {
+		t.Fatal("second Claim(context.Background(), ) = nil, want ErrAlreadyRunning")
 	} else if !errors.Is(err, ErrAlreadyRunning) {
-		t.Fatalf("second Claim() = %v, want ErrAlreadyRunning", err)
+		t.Fatalf("second Claim(context.Background(), ) = %v, want ErrAlreadyRunning", err)
 	}
 }
 
 func TestClaimReclaimsDeadInstance(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("first Claim() = %v, want success", err)
+		t.Fatalf("first Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, deadPID(t), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
@@ -95,9 +96,9 @@ func TestClaimReclaimsDeadInstance(t *testing.T) {
 
 	// The instance is tracked but not alive; claiming the same id again
 	// must succeed without requiring a manual Deregister/rm first.
-	h2, err := Claim("payment")
+	h2, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() over a dead instance = %v, want success (auto-reclaim)", err)
+		t.Fatalf("Claim(context.Background(), ) over a dead instance = %v, want success (auto-reclaim)", err)
 	}
 	if err := Finalize(h2, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() after reclaim = %v, want success", err)
@@ -122,44 +123,42 @@ func TestClaimReclaimsDeadInstance(t *testing.T) {
 func TestClaimRefusesOverAMalformedPIDFileRatherThanReclaiming(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := os.WriteFile(filepath.Join(h.dir, pidFile), []byte("not-a-pid"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := Claim("payment"); err == nil || errors.Is(err, ErrAlreadyRunning) {
-		t.Fatalf("Claim() over a malformed pid file = %v, want a corruption error (not success, and not ErrAlreadyRunning)", err)
+	if _, err := Claim(context.Background(), "payment"); err == nil || errors.Is(err, ErrAlreadyRunning) {
+		t.Fatalf("Claim(context.Background(), ) over a malformed pid file = %v, want a corruption error (not success, and not ErrAlreadyRunning)", err)
 	}
 
 	// The claim must still be there afterward — Claim must not have
 	// deleted it while refusing.
 	if _, err := os.Stat(h.dir); err != nil {
-		t.Fatalf("claim directory %s was removed despite Claim() refusing: %v", h.dir, err)
+		t.Fatalf("claim directory %s was removed despite Claim(context.Background(), ) refusing: %v", h.dir, err)
 	}
 }
 
 // TestClaimBrokerTrustsHandshakeOverADeadPIDProbe is the regression for
 // aliveInDir's other PID-probe direction: a signal-0 probe reading dead
-// must not be trusted over a BrokerLivenessVerifier handshake reading
+// must not be trusted over a IdentityProbe handshake reading
 // alive. A transient scheduling delay, a permission wrinkle, or any other
 // reason signal 0 can misfire must never let a second `broker start`
 // reclaim and start a genuine duplicate broker behind a still-running
 // one's control socket. deadPID gives a PID guaranteed to fail the
-// signal-0 probe; BrokerLivenessVerifier is stubbed to report the
+// signal-0 probe; IdentityProbe is stubbed to report the
 // registration as reachable anyway, simulating exactly that
 // misfire — the control socket is still live and authoritative,
 // regardless of what the probe said.
 func TestClaimBrokerTrustsHandshakeOverADeadPIDProbe(t *testing.T) {
 	setRunDir(t)
-	origVerifier := BrokerLivenessVerifier
-	t.Cleanup(func() { BrokerLivenessVerifier = origVerifier })
 
-	h, _, err := ClaimBroker("broker")
+	h, _, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
-		t.Fatalf("ClaimBroker() = %v, want success", err)
+		t.Fatalf("ClaimBroker(context.Background(), ) = %v, want success", err)
 	}
 	meta := BrokerMetadata{
 		ProjectRoot: "/p", EffectiveConfigPath: "/p/.qunerve/run/broker-effective.conf",
@@ -169,18 +168,18 @@ func TestClaimBrokerTrustsHandshakeOverADeadPIDProbe(t *testing.T) {
 		t.Fatalf("FinalizeBroker() = %v, want success", err)
 	}
 
-	BrokerLivenessVerifier = func(in Instance) bool { return true }
+	probe := func(ctx context.Context, in Instance) (bool, error) { return true, nil }
 
-	if _, _, err := ClaimBroker("broker"); !errors.Is(err, ErrAlreadyRunning) {
-		t.Fatalf("ClaimBroker() over a dead-probe-but-handshake-alive registration = %v, want ErrAlreadyRunning", err)
+	if _, _, err := ClaimBroker(context.Background(), "broker", probe); !errors.Is(err, ErrAlreadyRunning) {
+		t.Fatalf("ClaimBroker(context.Background(), ) over a dead-probe-but-handshake-alive registration = %v, want ErrAlreadyRunning", err)
 	}
 }
 
 func TestListSkipsUnfinalizedClaim(t *testing.T) {
 	setRunDir(t)
 
-	if _, err := Claim("payment"); err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+	if _, err := Claim(context.Background(), "payment"); err != nil {
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	// Finalize deliberately not called: this directory has no pid file yet.
 
@@ -196,9 +195,9 @@ func TestListSkipsUnfinalizedClaim(t *testing.T) {
 func TestAbandonRemovesClaim(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Abandon(h); err != nil {
 		t.Fatalf("Abandon() = %v, want success", err)
@@ -208,8 +207,8 @@ func TestAbandonRemovesClaim(t *testing.T) {
 	}
 
 	// Abandon must free the id for a fresh Claim.
-	if _, err := Claim("payment"); err != nil {
-		t.Fatalf("Claim() after Abandon = %v, want success", err)
+	if _, err := Claim(context.Background(), "payment"); err != nil {
+		t.Fatalf("Claim(context.Background(), ) after Abandon = %v, want success", err)
 	}
 }
 
@@ -225,9 +224,9 @@ func TestGetUnknownInstance(t *testing.T) {
 func TestDeregisterIfMatchesRemovesMatchingRegistration(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
@@ -249,9 +248,9 @@ func TestDeregisterIfMatchesRemovesMatchingRegistration(t *testing.T) {
 func TestDeregisterIfMatchesSkipsWrongPID(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
@@ -268,9 +267,9 @@ func TestDeregisterIfMatchesSkipsWrongPID(t *testing.T) {
 func TestDeregisterIfMatchesSkipsWrongConfigPath(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
@@ -292,9 +291,9 @@ func TestDeregisterIfMatchesSkipsWrongConfigPath(t *testing.T) {
 func TestDeregisterIfMatchesSkipsReplacedRegistration(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/ours.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
@@ -303,9 +302,9 @@ func TestDeregisterIfMatchesSkipsReplacedRegistration(t *testing.T) {
 		t.Fatalf("Deregister() = %v, want success", err)
 	}
 
-	replacement, err := Claim("payment")
+	replacement, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() (replacement) = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) (replacement) = %v, want success", err)
 	}
 	if err := Finalize(replacement, os.Getpid(), "/etc/qunerve/someone-elses.yaml"); err != nil {
 		t.Fatalf("Finalize() (replacement) = %v, want success", err)
@@ -339,9 +338,9 @@ func TestDeregisterIfMatchesLaunchSkipsReplacementSharingPIDAndConfigPath(t *tes
 		}
 	}
 
-	h, ourLaunchID, err := ClaimBroker("broker")
+	h, ourLaunchID, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
-		t.Fatalf("ClaimBroker() = %v, want success", err)
+		t.Fatalf("ClaimBroker(context.Background(), ) = %v, want success", err)
 	}
 	if err := FinalizeBroker(h, os.Getpid(), completeMeta()); err != nil {
 		t.Fatalf("FinalizeBroker() = %v, want success", err)
@@ -350,9 +349,9 @@ func TestDeregisterIfMatchesLaunchSkipsReplacementSharingPIDAndConfigPath(t *tes
 		t.Fatalf("Deregister() = %v, want success", err)
 	}
 
-	replacement, replacementLaunchID, err := ClaimBroker("broker")
+	replacement, replacementLaunchID, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
-		t.Fatalf("ClaimBroker() (replacement) = %v, want success", err)
+		t.Fatalf("ClaimBroker(context.Background(), ) (replacement) = %v, want success", err)
 	}
 	if replacementLaunchID == ourLaunchID {
 		t.Fatal("ClaimBroker minted the same launch identifier twice; the scenario under test requires them to differ")
@@ -394,8 +393,8 @@ func TestGetDistinguishesPendingFinalizationFromNotFound(t *testing.T) {
 		t.Fatalf("Get() for an id that was never claimed = %v, want ErrNotFound", err)
 	}
 
-	if _, err := Claim("claimed-not-finalized"); err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+	if _, err := Claim(context.Background(), "claimed-not-finalized"); err != nil {
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	_, err := Get("claimed-not-finalized")
 	if !errors.Is(err, ErrPendingFinalization) {
@@ -414,9 +413,9 @@ func TestGetDistinguishesPendingFinalizationFromNotFound(t *testing.T) {
 func TestGetReturnsCorruptionAsItsOwnErrorNotErrNotFound(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := os.WriteFile(filepath.Join(h.dir, "pid"), []byte("not-a-pid"), 0o600); err != nil {
 		t.Fatal(err)
@@ -448,9 +447,9 @@ func TestGetReturnsCorruptionAsItsOwnErrorNotErrNotFound(t *testing.T) {
 func TestGetRefusesAFinalizedBrokerRegistrationMissingATypedField(t *testing.T) {
 	setRunDir(t)
 
-	h, _, err := ClaimBroker("broker")
+	h, _, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
-		t.Fatalf("ClaimBroker() = %v, want success", err)
+		t.Fatalf("ClaimBroker(context.Background(), ) = %v, want success", err)
 	}
 	meta := BrokerMetadata{
 		ProjectRoot:                "/proj",
@@ -491,9 +490,9 @@ func TestGetRefusesAFinalizedBrokerRegistrationMissingATypedField(t *testing.T) 
 func TestFinalizeBrokerRefusesIncompleteMetadataBeforeWritingAnything(t *testing.T) {
 	setRunDir(t)
 
-	h, _, err := ClaimBroker("broker")
+	h, _, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
-		t.Fatalf("ClaimBroker() = %v, want success", err)
+		t.Fatalf("ClaimBroker(context.Background(), ) = %v, want success", err)
 	}
 	meta := BrokerMetadata{
 		ProjectRoot:         "/proj",
@@ -529,9 +528,9 @@ func TestConcurrentDeregisterIfMatchesNeverDeletesAReplacement(t *testing.T) {
 
 	const rounds = 300
 	for r := 0; r < rounds; r++ {
-		h, err := Claim("contended")
+		h, err := Claim(context.Background(), "contended")
 		if err != nil {
-			t.Fatalf("round %d: Claim() = %v, want success", r, err)
+			t.Fatalf("round %d: Claim(context.Background(), ) = %v, want success", r, err)
 		}
 		ourPID, ourConfig := 10000+r, fmt.Sprintf("/etc/qunerve/round-%d-ours.yaml", r)
 		if err := Finalize(h, ourPID, ourConfig); err != nil {
@@ -550,7 +549,7 @@ func TestConcurrentDeregisterIfMatchesNeverDeletesAReplacement(t *testing.T) {
 			if err := Deregister("contended"); err != nil {
 				return
 			}
-			replacementHandle, err := Claim("contended")
+			replacementHandle, err := Claim(context.Background(), "contended")
 			if err != nil {
 				return
 			}
@@ -585,17 +584,17 @@ func TestConcurrentDeregisterIfMatchesNeverDeletesAReplacement(t *testing.T) {
 func TestClaimTokenPreventsFinalizingASupersededGeneration(t *testing.T) {
 	setRunDir(t)
 
-	first, err := Claim("payment")
+	first, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("first Claim() = %v, want success", err)
+		t.Fatalf("first Claim(context.Background(), ) = %v, want success", err)
 	}
 
 	// Reclaims the same directory out from under the first, still
 	// unfinalized claim — exactly as Claim's own doc comment says an
 	// unfinalized directory may legitimately be reclaimed.
-	second, err := Claim("payment")
+	second, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("second Claim() = %v, want success (reclaiming an unfinalized directory)", err)
+		t.Fatalf("second Claim(context.Background(), ) = %v, want success (reclaiming an unfinalized directory)", err)
 	}
 
 	// The first Handle's generation no longer exists on disk; Finalize
@@ -626,13 +625,13 @@ func TestClaimTokenPreventsFinalizingASupersededGeneration(t *testing.T) {
 func TestAbandonRefusesToRemoveASupersededGeneration(t *testing.T) {
 	setRunDir(t)
 
-	first, err := Claim("payment")
+	first, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("first Claim() = %v, want success", err)
+		t.Fatalf("first Claim(context.Background(), ) = %v, want success", err)
 	}
-	second, err := Claim("payment")
+	second, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("second Claim() = %v, want success", err)
+		t.Fatalf("second Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(second, os.Getpid(), "/etc/qunerve/second.yaml"); err != nil {
 		t.Fatalf("Finalize(second) = %v, want success", err)
@@ -649,9 +648,9 @@ func TestAbandonRefusesToRemoveASupersededGeneration(t *testing.T) {
 func TestLogFilePath(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	want := filepath.Join(h.dir, "log")
 	if got := h.LogFilePath(); got != want {
@@ -664,8 +663,8 @@ func TestInvalidInstanceIDsAreRejected(t *testing.T) {
 
 	for _, id := range []string{"", ".", "..", "a/b", "../escape", "/etc/passwd"} {
 		t.Run(id, func(t *testing.T) {
-			if _, err := Claim(id); err == nil {
-				t.Fatalf("Claim(%q) = nil, want an error rejecting this id", id)
+			if _, err := Claim(context.Background(), id); err == nil {
+				t.Fatalf("Claim(context.Background(), %q) = nil, want an error rejecting this id", id)
 			}
 			if _, err := Get(id); err == nil {
 				t.Fatalf("Get(%q) = nil, want an error rejecting this id", id)
@@ -679,27 +678,27 @@ func TestInvalidInstanceIDsAreRejected(t *testing.T) {
 
 // TestClaimDotDoesNotDeleteTheRunDirectory is the regression for the
 // sharpest edge of unvalidated ids: filepath.Join(base, ".") collapses to
-// base itself, so — before id validation rejected "." outright — Claim(".")
+// base itself, so — before id validation rejected "." outright — Claim(context.Background(), ".")
 // would treat the run directory's own already-existing self as an
 // unfinalized, reclaimable claim and delete it, taking every other
 // tracked instance's state down with it.
 func TestClaimDotDoesNotDeleteTheRunDirectory(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("payment")
+	h, err := Claim(context.Background(), "payment")
 	if err != nil {
-		t.Fatalf("Claim() = %v, want success", err)
+		t.Fatalf("Claim(context.Background(), ) = %v, want success", err)
 	}
 	if err := Finalize(h, os.Getpid(), "/etc/qunerve/payment.yaml"); err != nil {
 		t.Fatalf("Finalize() = %v, want success", err)
 	}
 
-	if _, err := Claim("."); err == nil {
-		t.Fatal(`Claim(".") = nil, want it rejected`)
+	if _, err := Claim(context.Background(), "."); err == nil {
+		t.Fatal(`Claim(context.Background(), ".") = nil, want it rejected`)
 	}
 
 	if _, err := Get("payment"); err != nil {
-		t.Fatalf("Get(\"payment\") after Claim(\".\") = %v, want the unrelated instance to still be tracked", err)
+		t.Fatalf("Get(\"payment\") after Claim(context.Background(), \".\") = %v, want the unrelated instance to still be tracked", err)
 	}
 }
 
@@ -710,12 +709,12 @@ func TestClaimDotDoesNotDeleteTheRunDirectory(t *testing.T) {
 func TestClaimBrokerFinalizeBrokerPopulatesTypedFields(t *testing.T) {
 	setRunDir(t)
 
-	h, launchID, err := ClaimBroker("broker")
+	h, launchID, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
-		t.Fatalf("ClaimBroker() = %v, want success", err)
+		t.Fatalf("ClaimBroker(context.Background(), ) = %v, want success", err)
 	}
 	if launchID == "" {
-		t.Fatal("ClaimBroker() minted an empty launch identifier")
+		t.Fatal("ClaimBroker(context.Background(), ) minted an empty launch identifier")
 	}
 	meta := BrokerMetadata{
 		ProjectRoot:                "/proj",
@@ -770,11 +769,11 @@ func TestClaimBrokerFinalizeBrokerPopulatesTypedFields(t *testing.T) {
 func TestClaimBrokerMintsADistinctIdentifierPerEpisode(t *testing.T) {
 	setRunDir(t)
 
-	_, id1, err := ClaimBroker("broker-a")
+	_, id1, err := ClaimBroker(context.Background(), "broker-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, id2, err := ClaimBroker("broker-b")
+	_, id2, err := ClaimBroker(context.Background(), "broker-b", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -791,7 +790,7 @@ func TestClaimBrokerMintsADistinctIdentifierPerEpisode(t *testing.T) {
 func TestGetOnUntypedRegistrationLeavesTypedFieldsEmpty(t *testing.T) {
 	setRunDir(t)
 
-	h, err := Claim("sidecar")
+	h, err := Claim(context.Background(), "sidecar")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -815,15 +814,15 @@ func TestGetOnUntypedRegistrationLeavesTypedFieldsEmpty(t *testing.T) {
 func TestFinalizeBrokerFailsAfterSupersededClaim(t *testing.T) {
 	setRunDir(t)
 
-	h, _, err := ClaimBroker("broker")
+	h, _, err := ClaimBroker(context.Background(), "broker", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Reclaim: the first claim's directory exists but was never finalized,
 	// so ClaimBroker permits a second claim for the same id to reclaim it.
-	if _, _, err := ClaimBroker("broker"); err != nil {
-		t.Fatalf("second ClaimBroker() (reclaim) = %v, want success", err)
+	if _, _, err := ClaimBroker(context.Background(), "broker", nil); err != nil {
+		t.Fatalf("second ClaimBroker(context.Background(), ) (reclaim) = %v, want success", err)
 	}
 
 	meta := BrokerMetadata{

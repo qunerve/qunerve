@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -127,7 +128,7 @@ func TestRunSidecarDetachedKillsLosingChildOnClaimRace(t *testing.T) {
 	afterSpawnHook = func(pid int) {
 		loserPID = pid
 
-		winner, err := cliprocess.Claim("payment")
+		winner, err := cliprocess.Claim(context.Background(), "payment")
 		if err != nil {
 			t.Fatalf("competing Claim() = %v, want success", err)
 		}

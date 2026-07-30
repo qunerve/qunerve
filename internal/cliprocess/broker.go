@@ -1,6 +1,7 @@
 package cliprocess
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,15 +11,15 @@ import (
 
 // ClaimBroker reserves a typed broker registration and mints its unique
 // launch identifier.
-func ClaimBroker(id string) (h BrokerHandle, launchIdentifier string, err error) {
+func ClaimBroker(ctx context.Context, id string, probe func(context.Context, Instance) (bool, error)) (h BrokerHandle, launchIdentifier string, err error) {
 	launchIdentifier, err = newClaimToken()
 	if err != nil {
 		return BrokerHandle{}, "", fmt.Errorf("mint launch identifier: %w", err)
 	}
-	inner, err := claim(id, map[string][]byte{
+	inner, err := claim(ctx, id, map[string][]byte{
 		kindFile:     []byte(KindBroker),
 		launchIDFile: []byte(launchIdentifier),
-	})
+	}, probe)
 	if err != nil {
 		return BrokerHandle{}, "", err
 	}

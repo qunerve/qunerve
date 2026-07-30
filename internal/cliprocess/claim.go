@@ -1,6 +1,7 @@
 package cliprocess
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -33,11 +34,11 @@ func verifyClaimToken(h Handle) error {
 }
 
 // Claim atomically reserves id for a new ordinary instance.
-func Claim(id string) (Handle, error) {
-	return claim(id, nil)
+func Claim(ctx context.Context, id string) (Handle, error) {
+	return claim(ctx, id, nil, nil)
 }
 
-func claim(id string, extra map[string][]byte) (Handle, error) {
+func claim(ctx context.Context, id string, extra map[string][]byte, probe func(context.Context, Instance) (bool, error)) (Handle, error) {
 	base, err := BaseDir()
 	if err != nil {
 		return Handle{}, err
@@ -78,7 +79,7 @@ func claim(id string, extra map[string][]byte) (Handle, error) {
 			return fmt.Errorf("claim instance %q: %w", id, mkErr)
 		}
 
-		alive, aliveErr := aliveInDir(dir)
+		alive, aliveErr := aliveInDir(ctx, dir, probe)
 		if aliveErr != nil {
 			return aliveErr
 		}

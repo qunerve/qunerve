@@ -15,6 +15,7 @@ import (
 
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
 	ibroker "github.com/qunerve/qunerve/internal/broker"
+	"github.com/qunerve/qunerve/internal/broker/lifecycle"
 	"github.com/qunerve/qunerve/internal/cliprocess"
 	"github.com/qunerve/qunerve/internal/ports"
 	iproject "github.com/qunerve/qunerve/internal/project"
@@ -144,11 +145,80 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 	return string(out), fnErr
 }
 
+func startBroker(dir string) error {
+	res, err := newLifecycleService().Start(context.Background(), dir)
+	if err == nil {
+		fmt.Printf("broker started (pid %d)\n", res.PID)
+	}
+	return err
+}
+
+func stopBroker(dir string, force bool) error {
+	res, err := newLifecycleService().Stop(context.Background(), dir, force)
+	if err == nil {
+		if res.AlreadyStopped || res.NewInstanceFound {
+			if res.NewInstanceFound {
+				fmt.Println("broker already stopped (a new instance now runs for this project)")
+			} else {
+				fmt.Println("broker already stopped")
+			}
+		} else if res.ForceKilled {
+			fmt.Println("broker force-killed")
+		} else {
+			fmt.Println("broker stopped")
+		}
+	}
+	return err
+}
+
+var testPolicy lifecycle.Policy
+var testFinalizeBroker func(cliprocess.BrokerHandle, int, cliprocess.BrokerMetadata) error
+
+func init() {
+	testPolicy = lifecycle.DefaultPolicy()
+	testLifecycleServiceFactory = func() *lifecycle.Service {
+		supervisor := ibroker.SupervisorAdapter{ExecPath: execPath}
+		if testFinalizeBroker != nil {
+			supervisor.FinalizeBroker = testFinalizeBroker
+		}
+		return lifecycle.NewService(
+			ibroker.EnvAdapter{},
+			supervisor,
+			ibroker.ControlAdapter{},
+			ibroker.ProvisionerAdapter{},
+			testPolicy,
+		)
+	}
+}
+
 func shrinkStartupWaitDeadline(t *testing.T, d time.Duration) {
 	t.Helper()
-	orig := startupWaitDeadline
-	startupWaitDeadline = d
-	t.Cleanup(func() { startupWaitDeadline = orig })
+	orig := testPolicy.StartupWaitDeadline
+	testPolicy.StartupWaitDeadline = d
+	t.Cleanup(func() { testPolicy.StartupWaitDeadline = orig })
+}
+
+func shrinkStopTimeout(t *testing.T, d time.Duration) {
+	t.Helper()
+	orig := testPolicy.StopTimeout
+	testPolicy.StopTimeout = d
+	t.Cleanup(func() { testPolicy.StopTimeout = orig })
+}
+
+func waitDeregistered(id string, timeout, poll time.Duration) (bool, error) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		_, err := cliprocess.Get(id)
+		if err == nil {
+			time.Sleep(poll)
+			continue
+		}
+		if errors.Is(err, cliprocess.ErrNotFound) {
+			return true, nil
+		}
+		return false, err
+	}
+	return false, nil
 }
 
 // TestBrokerInstanceIDIsStableAndDistinctPerProject proves
@@ -375,13 +445,13 @@ func TestStartKillsChildOnGenericFinalizeBrokerFailure(t *testing.T) {
 	shrinkStartupWaitDeadline(t, 20*time.Second)
 
 	injectedErr := errors.New("injected finalize failure")
+	origFinalize := testFinalizeBroker
 	var capturedPID int
-	origFinalize := finalizeBroker
-	finalizeBroker = func(h cliprocess.BrokerHandle, pid int, meta cliprocess.BrokerMetadata) error {
+	testFinalizeBroker = func(_ cliprocess.BrokerHandle, pid int, _ cliprocess.BrokerMetadata) error {
 		capturedPID = pid
 		return injectedErr
 	}
-	t.Cleanup(func() { finalizeBroker = origFinalize })
+	t.Cleanup(func() { testFinalizeBroker = origFinalize })
 
 	err := startBroker(dir)
 	if !errors.Is(err, injectedErr) {
@@ -556,8 +626,8 @@ func TestCmdStopFailsWhenNotRunning(t *testing.T) {
 	dir, _ := brokerProjectFixture(t)
 	chdir(t, dir)
 
-	if err := stopBroker(dir, false); err == nil {
-		t.Fatal("stopBroker() = nil, want an error when no broker is registered")
+	if err := cmdStop(nil); err == nil {
+		t.Fatal("cmdStop() = nil, want an error when no broker is registered")
 	}
 }
 
@@ -737,7 +807,7 @@ func TestStartReclaimsStaleRegistrationWithUnrelatedLivePID(t *testing.T) {
 
 	id := brokerInstanceID(dir)
 	unrelatedProc := fakeBrokerProcess(t) // real, alive PID — but not a broker
-	h, _, err := cliprocess.ClaimBroker(id)
+	h, _, err := cliprocess.ClaimBroker(context.Background(), id, func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -775,7 +845,7 @@ func TestWaitDeregisteredSurfacesCorruptRegistrationRatherThanTimingOut(t *testi
 	setRunDir(t)
 
 	id := "corrupt-broker"
-	h, _, err := cliprocess.ClaimBroker(id)
+	h, _, err := cliprocess.ClaimBroker(context.Background(), id, func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -825,12 +895,10 @@ func TestWaitDeregisteredSurfacesCorruptRegistrationRatherThanTimingOut(t *testi
 func TestStopBrokerForceKillsAfterVerifyingRegistrationUnchanged(t *testing.T) {
 	setRunDir(t)
 	dir, _ := brokerProjectFixture(t)
-	origStopTimeout := stopTimeout
-	stopTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { stopTimeout = origStopTimeout })
+	shrinkStopTimeout(t, 300*time.Millisecond)
 
 	id := brokerInstanceID(dir)
-	h, launchID, err := cliprocess.ClaimBroker(id)
+	h, launchID, err := cliprocess.ClaimBroker(context.Background(), id, func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -878,12 +946,10 @@ func TestStopBrokerForceKillsAfterVerifyingRegistrationUnchanged(t *testing.T) {
 func TestStopBrokerForceRefusesWhenRegistrationReplacedDuringWait(t *testing.T) {
 	setRunDir(t)
 	dir, _ := brokerProjectFixture(t)
-	origStopTimeout := stopTimeout
-	stopTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { stopTimeout = origStopTimeout })
+	shrinkStopTimeout(t, 300*time.Millisecond)
 
 	id := brokerInstanceID(dir)
-	h, launchID, err := cliprocess.ClaimBroker(id)
+	h, launchID, err := cliprocess.ClaimBroker(context.Background(), id, func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -916,7 +982,7 @@ func TestStopBrokerForceRefusesWhenRegistrationReplacedDuringWait(t *testing.T) 
 			raceErr <- fmt.Errorf("Deregister: %w", err)
 			return
 		}
-		h2, launchID2, err := cliprocess.ClaimBroker(id)
+		h2, launchID2, err := cliprocess.ClaimBroker(context.Background(), id, func(context.Context, cliprocess.Instance) (bool, error) { return false, nil })
 		if err != nil {
 			raceErr <- fmt.Errorf("ClaimBroker: %w", err)
 			return

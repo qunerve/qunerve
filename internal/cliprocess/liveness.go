@@ -1,6 +1,7 @@
 package cliprocess
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,7 +16,7 @@ import (
 // aliveInDir reports whether dir's finalized registration is live. Missing
 // PID state is pending and reclaimable; corruption is an error. A configured
 // broker verifier is authoritative over the PID probe in both directions.
-func aliveInDir(dir string) (bool, error) {
+func aliveInDir(ctx context.Context, dir string, probe func(context.Context, Instance) (bool, error)) (bool, error) {
 	pid, startedAt, err := readPID(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -24,16 +25,13 @@ func aliveInDir(dir string) (bool, error) {
 		return false, fmt.Errorf("inspect existing claim in %s: %w", dir, err)
 	}
 	tf := readTypedFields(dir)
-	if tf.kind == KindBroker && BrokerLivenessVerifier != nil {
+	if tf.kind == KindBroker && probe != nil {
 		in := instanceFromDir(filepath.Base(dir), dir, pid, startedAt, tf)
-		return BrokerLivenessVerifier(in), nil
+		return probe(ctx, in)
 	}
 	return isAlive(pid), nil
 }
 
-// BrokerLivenessVerifier, when set, is authoritative for typed broker
-// registrations regardless of the recorded PID probe's result.
-var BrokerLivenessVerifier func(in Instance) bool
 
 type typedFields struct {
 	kind                       string

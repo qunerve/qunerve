@@ -22,9 +22,8 @@
 // sidecar registrations — so it cannot verify a KindBroker registration's
 // PID against anything beyond a signal-0 liveness probe on its own. The
 // higher-level broker package closes that gap without an import-direction
-// violation: it sets BrokerLivenessVerifier, a package-var hook, to its
-// own control-socket handshake at init time, and this package's reclaim
-// decision (aliveInDir) consults it for a KindBroker registration whose
+// violation by passing an identity probe into ClaimBroker. This package's
+// reclaim decision consults the probe for a KindBroker registration whose
 // PID passes signal-0, so an unrelated process holding a reused PID can
 // never block a fresh broker claim indefinitely.
 package cliprocess

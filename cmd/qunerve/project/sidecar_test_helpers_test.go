@@ -155,7 +155,7 @@ func registerLiveInstanceWithToken(t *testing.T, id, projectDir, sidecarName, to
 	}
 	t.Cleanup(func() { cmd.Process.Kill() }) //nolint:errcheck // best-effort cleanup
 
-	dir, err := cliprocess.Claim(id)
+	dir, err := cliprocess.Claim(context.Background(), id)
 	if err != nil {
 		t.Fatalf("Claim(%q) = %v, want success", id, err)
 	}
@@ -208,7 +208,7 @@ func registerLiveInstanceWithSignalMarker(t *testing.T, id, projectDir, sidecarN
 		t.Fatalf("signal-probe process never installed its trap: %v", err)
 	}
 
-	instDir, err := cliprocess.Claim(id)
+	instDir, err := cliprocess.Claim(context.Background(), id)
 	if err != nil {
 		t.Fatalf("Claim(%q) = %v, want success", id, err)
 	}
@@ -264,7 +264,7 @@ func registerLiveInstanceIgnoringTerm(t *testing.T, id, projectDir, sidecarName,
 		t.Fatalf("signal-probe process never installed its trap: %v", err)
 	}
 
-	instDir, err := cliprocess.Claim(id)
+	instDir, err := cliprocess.Claim(context.Background(), id)
 	if err != nil {
 		t.Fatalf("Claim(%q) = %v, want success", id, err)
 	}
@@ -313,7 +313,7 @@ func replaceRegistration(t *testing.T, id, projectDir, sidecarName, token string
 	}
 	t.Cleanup(func() { cmd.Process.Kill() }) //nolint:errcheck // best-effort cleanup
 
-	dir, err := cliprocess.Claim(id)
+	dir, err := cliprocess.Claim(context.Background(), id)
 	if err != nil {
 		return nil, fmt.Errorf("claim %q: %w", id, err)
 	}
@@ -332,7 +332,7 @@ func registerDeadInstance(t *testing.T, id, projectDir, sidecarName string) {
 		t.Fatalf("run throwaway process: %v", err)
 	}
 
-	dir, err := cliprocess.Claim(id)
+	dir, err := cliprocess.Claim(context.Background(), id)
 	if err != nil {
 		t.Fatalf("Claim(%q) = %v, want success", id, err)
 	}
