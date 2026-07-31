@@ -25,6 +25,8 @@ const (
 
 // QunervePeeringClient is the client API for QunervePeering service.
 //
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
 // QunervePeering is the sidecar-to-sidecar wire protocol. It is served
 // ONLY on the network-facing peering listener and is disjoint from the
 // app-facing QunerveRuntime API: a remote sidecar can never reach the

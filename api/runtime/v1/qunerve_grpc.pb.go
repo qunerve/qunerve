@@ -31,6 +31,8 @@ const (
 
 // QunerveRuntimeClient is the client API for QunerveRuntime service.
 //
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
 // QunerveRuntime defines the unified interface exposed by the local sidecar.
 type QunerveRuntimeClient interface {
 	// Service-to-Service Request/Reply — caller side (Synchronous RPC)

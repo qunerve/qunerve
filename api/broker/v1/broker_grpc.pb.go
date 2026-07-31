@@ -27,6 +27,8 @@ const (
 
 // BrokerControlClient is the client API for BrokerControl service.
 //
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
 // BrokerControl is the owner-only local control socket exposed by the broker
 // child. It supports launch-identity handshakes, readiness status,
 // resource-state transitions, and graceful shutdown. The socket path and its
