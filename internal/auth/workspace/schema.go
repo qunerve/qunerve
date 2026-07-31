@@ -20,8 +20,8 @@ const schemaVersion = 1
 // ModeLocal records key custody, not intended criticality: this CLI
 // generated the keys and stores them as ordinary files. That is equally true
 // of a laptop and an offline administrator's machine, so a production domain
-// is also "local". A future mode would describe material held in an HSM or
-// delivered by an outside PKI; the normal CLI cannot produce one.
+// is also "local". Material held in an HSM or supplied by an outside PKI is
+// not represented by this mode because the CLI neither creates nor controls it.
 const ModeLocal = "local"
 
 // Policy is a domain's TLS issuance policy. It is fixed when the domain is
@@ -36,7 +36,8 @@ type Policy struct {
 	PeeringIdentities bool
 }
 
-// DefaultPolicy is what security new writes without flags.
+// DefaultPolicy is what `qunerve auth new` writes when authority.yaml does not
+// declare a policy first.
 //
 // The asymmetry is deliberate. A peering certificate nobody uses is inert, so
 // issuing one by default costs nothing and spares an operator from rebuilding
@@ -52,7 +53,7 @@ func DefaultPolicy() Policy {
 func DefaultCertificateSANs() []string { return []string{"localhost", "127.0.0.1"} }
 
 // policyDocument is the on-disk shape of a Policy, shared by the declaration
-// in config.yaml and the snapshot in deployment.yaml so the two cannot
+// in authority.yaml and the snapshot in bundle.yaml so the two cannot
 // drift apart in their encoding.
 type policyDocument struct {
 	Broker struct {
@@ -77,12 +78,12 @@ func (d policyDocument) decode() Policy {
 	}
 }
 
-// securityDocument is the domain's own metadata: config.yaml.
+// authorityDocument is the domain's own metadata: authority.yaml.
 //
 // It holds no secrets and no paths. The tls block is immutable; the broker
 // block is not, which is why the file separates them and why every message
 // that sends a user here names which part to edit.
-type securityDocument struct {
+type authorityDocument struct {
 	Version int            `yaml:"version"`
 	Name    string         `yaml:"name"`
 	Mode    string         `yaml:"mode"`
@@ -92,20 +93,20 @@ type securityDocument struct {
 	} `yaml:"broker"`
 }
 
-// deploymentDocument is deployment/deployment.yaml: the domain's identity and
-// the policy snapshot.
+// bundleDocument is bundle/bundle.yaml: the domain's identity and the
+// policy snapshot.
 //
-// It exists because a project's root points inside deployment/ and therefore
-// cannot see config.yaml. Without the snapshot a project could not tell a
+// It exists because a project's root points inside bundle/ and therefore
+// cannot see authority.yaml. Without the snapshot a project could not tell a
 // domain that never issued peering certificates from one whose badges are
 // missing them.
-type deploymentDocument struct {
+type bundleDocument struct {
 	Version int            `yaml:"version"`
 	Domain  string         `yaml:"domain"`
 	TLS     policyDocument `yaml:"tls"`
 }
 
-// brokerSecurityDocument is deployment/broker/broker-auth.yaml: the
+// brokerSecurityDocument is bundle/broker/broker-auth.yaml: the
 // broker's security posture and nothing else.
 //
 // It names one public key and one boolean. It contains no path, absolute or
@@ -120,8 +121,8 @@ type brokerSecurityDocument struct {
 	} `yaml:"tls"`
 }
 
-// validate checks a config.yaml as a whole.
-func (d *securityDocument) validate() error {
+// validate checks an authority.yaml as a whole.
+func (d *authorityDocument) validate() error {
 	var errs []error
 	if d.Version != schemaVersion {
 		errs = append(errs, fmt.Errorf("version %d is not supported (expected %d)", d.Version, schemaVersion))
@@ -159,7 +160,7 @@ func validateCertificateSANs(sans []string) error {
 	return nil
 }
 
-func (d *deploymentDocument) validate() error {
+func (d *bundleDocument) validate() error {
 	var errs []error
 	if d.Version != schemaVersion {
 		errs = append(errs, fmt.Errorf("version %d is not supported (expected %d)", d.Version, schemaVersion))
@@ -179,7 +180,7 @@ func (d *brokerSecurityDocument) validate() error {
 		errs = append(errs, errors.New("system_account is required"))
 	} else if strings.ContainsAny(d.SystemAccount, `/\.`) {
 		// A public key never contains a path separator. Catching it here
-		// keeps the "no paths under deployment/" rule enforced rather than
+		// keeps the "no paths under bundle/" rule enforced rather than
 		// merely stated.
 		errs = append(errs, fmt.Errorf("system_account %q looks like a path; it must be a public key", d.SystemAccount))
 	}

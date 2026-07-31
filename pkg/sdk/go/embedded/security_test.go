@@ -55,7 +55,7 @@ func decodeTestVerifier(data []byte) (ed25519.PublicKey, error) {
 }
 
 // realBadgeFixture creates a real domain (through the production workspace
-// package, exactly as `security new` + `security badge new` would) and
+// package, exactly as `qunerve auth new` + `qunerve auth badge new` would) and
 // issues one sidecar badge, returning the badge bytes and the trust
 // material a mounted deployment/ tree's trust/ directory would supply.
 func realBadgeFixture(t *testing.T, policy workspace.Policy, name string) ([]byte, TrustMaterial) {
@@ -72,7 +72,7 @@ func realBadgeFixture(t *testing.T, policy workspace.Policy, name string) ([]byt
 		t.Fatalf("issue sidecar badge: %v", err)
 	}
 
-	dep := layout.NewDeployment(filepath.Join(root, "deployment"))
+	dep := layout.NewBundle(filepath.Join(root, "bundle"))
 	badgePath, err := dep.Badge(layout.KindSidecar, name)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestFromBadgeRejectsAnOperatorBadge(t *testing.T) {
 	if _, err := workspace.IssueBadges(dom, layout.KindOperator, []string{"local"}); err != nil {
 		t.Fatalf("issue operator badge: %v", err)
 	}
-	dep := layout.NewDeployment(filepath.Join(root, "deployment"))
+	dep := layout.NewBundle(filepath.Join(root, "bundle"))
 	badgePath, err := dep.Badge(layout.KindOperator, "local")
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestFromBadgeValidatesAPresentPeeringCertificate(t *testing.T) {
 	if err := workspace.Create(workspace.CreateOptions{Name: "other-security", Root: otherRoot, Policy: workspace.DefaultPolicy()}); err != nil {
 		t.Fatalf("Create other domain: %v", err)
 	}
-	otherDep := layout.NewDeployment(filepath.Join(otherRoot, "deployment"))
+	otherDep := layout.NewBundle(filepath.Join(otherRoot, "bundle"))
 	trust.PeeringCA = mustLoadCertPool(t, otherDep.TrustPeeringCA())
 
 	rc := &project.RuntimeConfig{}

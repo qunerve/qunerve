@@ -9,7 +9,7 @@ import (
 // An actor name becomes a path element, so a crafted one must be refused
 // before a path is built rather than sanitised afterwards.
 func TestBadgeRefusesTraversalAndMalformedNames(t *testing.T) {
-	dep := NewDeployment("/domain/deployment")
+	dep := NewBundle("/domain/bundle")
 
 	for _, name := range []string{
 		"", "..", "../escape", "a/b", `a\b`, "with space", "dot.name",
@@ -22,13 +22,13 @@ func TestBadgeRefusesTraversalAndMalformedNames(t *testing.T) {
 }
 
 func TestBadgeResolvesInsideItsKindDirectory(t *testing.T) {
-	dep := NewDeployment("/domain/deployment")
+	dep := NewBundle("/domain/bundle")
 
 	got, err := dep.Badge(KindSidecar, "api")
 	if err != nil {
 		t.Fatalf("Badge: %v", err)
 	}
-	want := filepath.Join("/domain/deployment", "badges", "sidecar", "api.badge")
+	want := filepath.Join("/domain/bundle", "badges", "sidecar", "api.badge")
 	if got != want {
 		t.Errorf("Badge = %q, want %q", got, want)
 	}
@@ -43,7 +43,7 @@ func TestBadgeResolvesInsideItsKindDirectory(t *testing.T) {
 }
 
 func TestBadgeRejectsUnknownKind(t *testing.T) {
-	dep := NewDeployment("/domain/deployment")
+	dep := NewBundle("/domain/bundle")
 	if _, err := dep.Badge(Kind("admin"), "api"); err == nil {
 		t.Fatal("Badge accepted an unknown kind")
 	}
@@ -69,24 +69,24 @@ func TestBadgeNameRoundTrip(t *testing.T) {
 	}
 }
 
-// The authority is a sibling of the deployment subtree, not a child of it.
-// A project binds to the deployment root, so nothing it addresses descends
+// The authority is a sibling of the bundle subtree, not a child of it.
+// A project binds to the bundle root, so nothing it addresses descends
 // into signing material.
-func TestAuthorityIsNotBeneathDeployment(t *testing.T) {
+func TestAuthorityIsNotBeneathBundle(t *testing.T) {
 	dom := NewDomain("/domain")
 	auth := dom.Authority().Dir()
-	dep := dom.Deployment().Dir()
+	dep := dom.Bundle().Dir()
 
 	if strings.HasPrefix(auth, dep+string(filepath.Separator)) {
-		t.Errorf("authority %q is beneath the deployment root %q", auth, dep)
+		t.Errorf("authority %q is beneath the bundle root %q", auth, dep)
 	}
 	if filepath.Dir(auth) != filepath.Dir(dep) {
-		t.Errorf("authority %q and deployment %q are not siblings", auth, dep)
+		t.Errorf("authority %q and bundle %q are not siblings", auth, dep)
 	}
 }
 
 func TestKeypairHoldsCertAndKeyTogether(t *testing.T) {
-	dep := NewDeployment("/domain/deployment")
+	dep := NewBundle("/domain/bundle")
 	kp := dep.BrokerKeypair()
 
 	if filepath.Dir(kp.Cert()) != kp.Dir() || filepath.Dir(kp.Key()) != kp.Dir() {

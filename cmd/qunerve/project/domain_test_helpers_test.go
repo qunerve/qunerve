@@ -10,7 +10,7 @@ import (
 )
 
 // realDeploymentFixture creates a real domain (through the production
-// workspace package, exactly as `security new` would), issues a sidecar
+// workspace package, exactly as `qunerve auth new` would), issues a sidecar
 // badge "api" and an operator badge "local", and writes a project bound
 // to it with a declared "api" sidecar — enough to exercise status and ctl
 // against a genuinely resolvable, auth: required project.
@@ -34,7 +34,7 @@ func realDeploymentFixture(t *testing.T, policy workspace.Policy) (projectDir st
 	}
 
 	projectDir = t.TempDir()
-	depRoot := filepath.Join(domainRoot, "deployment")
+	depRoot := filepath.Join(domainRoot, "bundle")
 	qunerveYAML := "version: 1\nname: example\nauth: required\nbroker:\n  client_url: tls://127.0.0.1:4222\n"
 	if err := os.WriteFile(filepath.Join(projectDir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
 		t.Fatal(err)

@@ -105,7 +105,7 @@ func TestNewRelativeAuthArgProducesRootThatResolvesFromProject(t *testing.T) {
 	}
 
 	binding := mustReadFile(t, filepath.Join(target, "auth.yaml"))
-	wantFragment := filepath.Join("..", filepath.Base(domainRoot), "deployment")
+	wantFragment := filepath.Join("..", filepath.Base(domainRoot), "bundle")
 	if !strings.Contains(string(binding), wantFragment) {
 		t.Errorf("auth.yaml root does not contain %q:\n%s", wantFragment, binding)
 	}
@@ -161,7 +161,7 @@ func TestNewAllowsEmptyExistingTargetDirectory(t *testing.T) {
 func TestNewRefusesIncompleteDeploymentAndCreatesNothing(t *testing.T) {
 	parent := t.TempDir()
 	target := filepath.Join(parent, "example")
-	garbage := t.TempDir() // no deployment.yaml, no auth.yaml
+	garbage := t.TempDir() // no bundle.yaml, no auth.yaml
 
 	err := New(NewOptions{Name: "example", Target: target, AuthArg: garbage, InvocationDir: parent})
 	if err == nil {

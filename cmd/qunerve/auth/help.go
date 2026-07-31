@@ -27,7 +27,7 @@ The optional name is the Qunerve child directory name and defaults to
 "qunerve" — the same directory qunerve new composes with. The domain name
 is always "<project-name>-auth", derived from the application directory.
 Exposes no issuance-policy or certificate options: non-default values
-belong in auth/config.yaml, written before this command runs.
+belong in auth/authority.yaml, written before this command runs.
 
 Example:
   qunerve auth new
@@ -54,11 +54,11 @@ Usage:
   qunerve auth config <path>
 
 Must run from inside the Qunerve project it configures. path is either an
-auth-domain root or a delivered deployment/ tree. Creates no local auth/
+auth-domain root or a delivered bundle/ tree. Creates no local auth/
 and never opens authority/.
 
 Example:
-  qunerve auth config /mnt/example-auth/deployment
+  qunerve auth config /mnt/example-auth/bundle
 `
 
 const securityBadgeHelpText = `Create and manage sidecar and operator badges.

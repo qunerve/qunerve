@@ -24,7 +24,7 @@ type Anchors struct {
 	PeeringCA     *x509.CertPool
 }
 
-func loadAnchors(dep layout.Deployment) (Anchors, error) {
+func loadAnchors(dep layout.Bundle) (Anchors, error) {
 	verifierPEM, err := os.ReadFile(dep.TrustBadgeSigningPub())
 	if err != nil {
 		return Anchors{}, fmt.Errorf("read %s: %w", dep.TrustBadgeSigningPub(), err)
@@ -109,7 +109,7 @@ var ErrCertificateProblem = errors.New("broker certificate is not usable")
 // key still matches the certificate is a separate concern, reserved for
 // broker start, auth cert reissue, and auth status — commands that
 // legitimately use the key — never for every command that merely connects.
-func verifyServerCertificate(dep layout.Deployment, host string, now time.Time, anchors Anchors) error {
+func verifyServerCertificate(dep layout.Bundle, host string, now time.Time, anchors Anchors) error {
 	certPath := dep.BrokerKeypair().Cert()
 	certPEM, err := os.ReadFile(certPath)
 	if err != nil {
@@ -160,7 +160,7 @@ func certificateHostError(leaf *x509.Certificate, host string) error {
   add it to broker.certificate_sans in the auth domain that issued this
   deployment, then reissue:
 
-    $EDITOR config.yaml        # broker.certificate_sans only — tls is immutable
+    $EDITOR authority.yaml     # broker.certificate_sans only — tls is immutable
     qunerve auth cert reissue`,
 		ErrCertificateProblem, host, strings.Join(covers, ", "))
 }

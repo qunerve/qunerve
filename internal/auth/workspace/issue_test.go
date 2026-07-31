@@ -33,7 +33,7 @@ func TestIssueBadgesHappyPath(t *testing.T) {
 	}
 
 	for _, name := range issued {
-		path, err := dom.Paths().Deployment().Badge(layout.KindSidecar, name)
+		path, err := dom.Paths().Bundle().Badge(layout.KindSidecar, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,7 +47,7 @@ func TestOperatorBadgeNeverCarriesPeeringIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueBadges: %v", err)
 	}
-	path, _ := dom.Paths().Deployment().Badge(layout.KindOperator, issued[0])
+	path, _ := dom.Paths().Bundle().Badge(layout.KindOperator, issued[0])
 	// hasPeering=false regardless of the domain's peering policy: only a
 	// sidecar peers.
 	verifyRoundTrip(t, dom, path, layout.KindOperator, "local", false, false)
@@ -73,7 +73,7 @@ func TestBatchIssuanceKeepsSuccessesAroundAFailure(t *testing.T) {
 
 	// Both "api" (before the failure) and "queue" (after it) must exist.
 	for _, name := range []string{"api", "queue"} {
-		path, perr := dom.Paths().Deployment().Badge(layout.KindSidecar, name)
+		path, perr := dom.Paths().Bundle().Badge(layout.KindSidecar, name)
 		if perr != nil {
 			t.Fatal(perr)
 		}
@@ -116,7 +116,7 @@ func TestReissueReplacesOnlyTheOneBadge(t *testing.T) {
 	if _, err := IssueBadges(dom, layout.KindSidecar, []string{"api", "worker"}); err != nil {
 		t.Fatal(err)
 	}
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 	apiPath, _ := dep.Badge(layout.KindSidecar, "api")
 	workerPath, _ := dep.Badge(layout.KindSidecar, "worker")
 
@@ -163,7 +163,7 @@ func TestReissueIsNotRevocation(t *testing.T) {
 	if _, err := IssueBadges(dom, layout.KindSidecar, []string{"api"}); err != nil {
 		t.Fatal(err)
 	}
-	path, _ := dom.Paths().Deployment().Badge(layout.KindSidecar, "api")
+	path, _ := dom.Paths().Bundle().Badge(layout.KindSidecar, "api")
 	oldData, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -192,8 +192,8 @@ func TestReissueIsNotRevocation(t *testing.T) {
 
 // The safeguard by name: issuing or reissuing a badge must not require
 // authority/operator.seed. Proven by making it unreadable and confirming the
-// operation still succeeds — inspection alone cannot rule out a future
-// regression the way this can.
+// operation still succeeds. This protects the behavior rather than merely
+// assuming it from the implementation's structure.
 func TestIssuanceNeverOpensOperatorSeed(t *testing.T) {
 	dom := openDomain(t, Policy{ClientAuthRequired: true, PeeringIdentities: true})
 	seedPath := dom.Paths().Authority().OperatorSeed()
@@ -241,7 +241,7 @@ func verifyRoundTrip(t *testing.T, dom *Domain, path string, kind layout.Kind, n
 
 func mustVerifier(t *testing.T, dom *Domain) ed25519.PublicKey {
 	t.Helper()
-	pub, err := readVerifier(dom.Paths().Deployment())
+	pub, err := readVerifier(dom.Paths().Bundle())
 	if err != nil {
 		t.Fatalf("readVerifier: %v", err)
 	}

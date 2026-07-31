@@ -25,6 +25,11 @@ func CreateSidecar(projectDir, name string) (string, error) {
 	if !layout.ValidName(name) {
 		return "", fmt.Errorf("sidecar name %q must be non-empty and use only letters, digits, '-', or '_'", name)
 	}
+	absProjectDir, err := filepath.Abs(projectDir)
+	if err != nil {
+		return "", fmt.Errorf("make project directory absolute: %w", err)
+	}
+	projectDir = absProjectDir
 	sidecarsDir := filepath.Join(projectDir, "sidecars")
 	if err := mkdirAll(sidecarsDir); err != nil {
 		return "", err
@@ -33,7 +38,14 @@ func CreateSidecar(projectDir, name string) (string, error) {
 
 	var cfg SidecarConfig
 	cfg.Node.ID = name
-	cfg.Node.IPCSocketPath = filepath.Join(".qunerve", "run", name+".sock")
+	stateRoot, err := ResolveStateRoot(projectDir)
+	if err != nil {
+		return "", err
+	}
+	cfg.Node.IPCSocketPath, err = RelativeStatePath(projectDir, stateRoot, "run", name+".sock")
+	if err != nil {
+		return "", err
+	}
 
 	body, err := marshalDocument("sidecars/"+name+".yaml", &cfg)
 	if err != nil {

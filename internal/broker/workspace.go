@@ -21,7 +21,7 @@ import (
 
 // Workspace is the path accessor for a project's own generated broker
 // artifacts — the `.qunerve/broker/` and `.qunerve/run/` trees —
-// mirroring internal/auth/layout's Deployment accessor pattern on
+// mirroring internal/auth/layout's Bundle accessor pattern on
 // the domain side. It never resolves security material and performs no
 // I/O; it only names paths, the same way every other accessor in this
 // codebase's layout types does. Launch identifiers, PID tracking, and
@@ -30,6 +30,7 @@ import (
 // underneath them.
 type Workspace struct {
 	projectDir string
+	stateRoot  string
 }
 
 // NewWorkspace returns the Workspace rooted at projectDir, which must
@@ -37,15 +38,27 @@ type Workspace struct {
 // BrokerRenderSnapshot.ProjectDir every other broker-package function
 // takes as its own root).
 func NewWorkspace(projectDir string) Workspace {
-	return Workspace{projectDir: projectDir}
+	return NewWorkspaceAt(projectDir, filepath.Join(projectDir, ".qunerve"))
+}
+
+// NewWorkspaceAt returns the workspace for projectDir using the resolved,
+// caller-supplied state root. Production callers receive stateRoot from a
+// sealed project resolution; NewWorkspace exists for standalone compatibility
+// and tests only.
+func NewWorkspaceAt(projectDir, stateRoot string) Workspace {
+	return Workspace{projectDir: projectDir, stateRoot: stateRoot}
 }
 
 // ProjectDir is the project root Workspace was constructed with.
 func (w Workspace) ProjectDir() string { return w.projectDir }
 
+// StateRoot is the resolved directory that holds this workspace's mutable
+// broker and run artifacts.
+func (w Workspace) StateRoot() string { return w.stateRoot }
+
 // BrokerDir is `.qunerve/broker/`: JetStream storage and the process
 // supervisor's own log and PID file.
-func (w Workspace) BrokerDir() string { return filepath.Join(w.projectDir, ".qunerve", "broker") }
+func (w Workspace) BrokerDir() string { return filepath.Join(w.stateRoot, "broker") }
 
 // JetStreamDir is `.qunerve/broker/jetstream/`, matching the default
 // store_dir internal/project.New seeds into a fresh project's
@@ -76,7 +89,7 @@ func (w Workspace) PIDPath() string { return filepath.Join(w.BrokerDir(), "broke
 // (cliprocess.BaseDir, rooted at the user's home directory) — the two
 // share a name by coincidence, not by sharing a path; this one is always
 // project-relative.
-func (w Workspace) RunDir() string { return filepath.Join(w.projectDir, ".qunerve", "run") }
+func (w Workspace) RunDir() string { return filepath.Join(w.stateRoot, "run") }
 
 // EffectiveConfigPath is `.qunerve/run/broker-effective.conf`.
 func (w Workspace) EffectiveConfigPath() string {
@@ -155,7 +168,7 @@ func DeploymentSecurityIdentity(snap project.BrokerRenderSnapshot) (string, erro
 	if snap.Insecure {
 		return "none", nil
 	}
-	dep := layout.NewDeployment(snap.Root)
+	dep := layout.NewBundle(snap.Root)
 	sysAcctPath, err := dep.BrokerAccountJWT(snap.SystemAccount)
 	if err != nil {
 		return "", err

@@ -112,22 +112,23 @@ prints detailed help for one command.
 
 ## Secure quickstart
 
-The security domain is the authority workspace. The deployment project
-contains application configuration and a local binding to the delivered
-security artifacts.
+One Qunerve directory holds both halves of a local setup. `project/` is the
+portable application configuration and its binding to delivered auth; `auth/`
+is the local authority, which owns private signing keys and issues everything
+the project consumes.
 
 ```console
-mkdir qunerve-demo
-cd qunerve-demo
+mkdir amazon
+cd amazon
 
-qunerve security new security --client-auth-required
-cd security
-qunerve security badge new sidecar api
-qunerve security status
-cd ..
+qunerve new
+qunerve auth new
 
-qunerve deployment new deployment --security ./security
-cd deployment
+cd qunerve/auth
+qunerve auth badge new sidecar api
+qunerve auth status
+
+cd ../project
 qunerve sidecar new api
 
 qunerve status
@@ -140,8 +141,35 @@ qunerve broker stop
 ```
 
 This creates real certificate authorities, broker TLS material, NATS operator
-and account trust, a scoped sidecar badge, a bound deployment, and a managed
+and account trust, a scoped sidecar badge, a bound project, and a managed
 broker. No credentials or certificates are hand-written.
+
+`qunerve new` and `qunerve auth new` compose in either order, and each accepts
+an optional directory name in place of the default `qunerve`. Run them from an
+application root; `qunerve init` and `qunerve auth init` are their
+current-directory counterparts. To consume auth issued elsewhere instead of
+creating a local authority, run `qunerve auth config <path>` from the project.
+
+The resulting layout is:
+
+```text
+amazon/
+  qunerve/
+    .qunerve/              local setup and broker runtime state, ignored by Git
+    project/               portable configuration
+      qunerve.yaml
+      auth.yaml            binding to delivered auth, ignored by Git
+      broker/broker.conf
+      sidecars/
+    auth/                  local authority, ignored by Git
+      authority.yaml       issuance policy
+      authority/           private signing material
+      bundle/              issued material a runtime consumes
+```
+
+Never mount `auth/authority/` or the aggregate `qunerve/` directory into a
+container. A runtime needs only `project/`, its own `.qunerve/` state subtree,
+and `auth/bundle/` read-only.
 
 For complete application flows, including direct peering and broker-outage
 behavior, see [examples](https://github.com/qunerve/examples).

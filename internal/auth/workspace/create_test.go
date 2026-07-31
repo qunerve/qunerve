@@ -29,17 +29,17 @@ func createDomain(t *testing.T, policy Policy) string {
 func TestCreateProducesCompleteDomain(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
 	dom := layout.NewDomain(root)
-	dep := dom.Deployment()
+	dep := dom.Bundle()
 	auth := dom.Authority()
 
 	// Every path the normative layout promises, present after one command.
 	for _, path := range []string{
-		dom.ConfigYAML(), dom.GitIgnore(),
+		dom.AuthorityYAML(), dom.GitIgnore(),
 		auth.CACert(), auth.CAKey(),
 		auth.PeeringCACert(), auth.PeeringCAKey(),
 		auth.OperatorSeed(), auth.AccountSeed(),
 		auth.BadgeSigningKey(), auth.BadgeSigningPub(),
-		dep.DeploymentYAML(),
+		dep.BundleYAML(),
 		dep.TrustCA(), dep.TrustPeeringCA(), dep.TrustBadgeSigningPub(),
 		dep.BootstrapCreds(),
 		dep.BrokerKeypair().Cert(), dep.BrokerKeypair().Key(),
@@ -50,7 +50,7 @@ func TestCreateProducesCompleteDomain(t *testing.T) {
 		}
 	}
 
-	// Both badge directories exist and are empty: security new issues no
+	// Both badge directories exist and are empty: domain creation issues no
 	// identities.
 	for _, k := range []layout.Kind{layout.KindSidecar, layout.KindOperator} {
 		dir, err := dep.BadgeKindDir(k)
@@ -156,7 +156,7 @@ func TestCreateLeavesNothingBehindOnFailure(t *testing.T) {
 
 func TestCreateWritesLoopbackCertificateByDefault(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	cert := parseCert(t, filepath.Join(root, "deployment", "broker", "keypair", "server-cert.pem"))
+	cert := parseCert(t, filepath.Join(root, "bundle", "broker", "keypair", "server-cert.pem"))
 
 	if len(cert.DNSNames) != 1 || cert.DNSNames[0] != "localhost" {
 		t.Errorf("DNSNames = %v, want [localhost]", cert.DNSNames)
@@ -175,7 +175,7 @@ func TestCreateWritesLoopbackCertificateByDefault(t *testing.T) {
 func TestBootstrapKeypairFollowsPolicy(t *testing.T) {
 	t.Run("absent when client auth is off", func(t *testing.T) {
 		root := createDomain(t, DefaultPolicy())
-		kp := layout.NewDomain(root).Deployment().BootstrapKeypair()
+		kp := layout.NewDomain(root).Bundle().BootstrapKeypair()
 		if _, err := os.Stat(kp.Dir()); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("bootstrap/keypair/ exists under a policy that does not require client certificates")
 		}
@@ -183,7 +183,7 @@ func TestBootstrapKeypairFollowsPolicy(t *testing.T) {
 
 	t.Run("present when client auth is on", func(t *testing.T) {
 		root := createDomain(t, Policy{ClientAuthRequired: true, PeeringIdentities: true})
-		kp := layout.NewDomain(root).Deployment().BootstrapKeypair()
+		kp := layout.NewDomain(root).Bundle().BootstrapKeypair()
 		cert := parseCert(t, kp.Cert())
 		if len(cert.ExtKeyUsage) != 1 || cert.ExtKeyUsage[0] != x509.ExtKeyUsageClientAuth {
 			t.Errorf("ExtKeyUsage = %v, want [clientAuth] only", cert.ExtKeyUsage)
@@ -195,10 +195,10 @@ func TestBootstrapKeypairFollowsPolicy(t *testing.T) {
 	})
 
 	// A tree whose bootstrap/keypair/ presence disagrees with its policy did
-	// not come from one security new, and is refused rather than repaired.
+	// not come from one domain creation, and is refused rather than repaired.
 	t.Run("unexpected keypair is refused", func(t *testing.T) {
 		root := createDomain(t, DefaultPolicy())
-		kp := layout.NewDomain(root).Deployment().BootstrapKeypair()
+		kp := layout.NewDomain(root).Bundle().BootstrapKeypair()
 		if err := os.MkdirAll(kp.Dir(), layout.DirMode); err != nil {
 			t.Fatal(err)
 		}
@@ -220,9 +220,9 @@ func TestBootstrapKeypairFollowsPolicy(t *testing.T) {
 // and JWT payloads are base64 and legitimately contain '/'.
 func TestNoStructuredFieldHoldsAPath(t *testing.T) {
 	root := createDomain(t, Policy{ClientAuthRequired: true, PeeringIdentities: true})
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
-	for _, path := range []string{dep.DeploymentYAML(), dep.BrokerAuthYAML()} {
+	for _, path := range []string{dep.BundleYAML(), dep.BrokerAuthYAML()} {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -242,7 +242,7 @@ func TestNoStructuredFieldHoldsAPath(t *testing.T) {
 
 func TestBrokerSecurityMatchesTrustMaterial(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
 	var bs brokerSecurityDocument
 	if err := decodeStrict(dep.BrokerAuthYAML(), &bs); err != nil {
@@ -307,7 +307,7 @@ func TestCreateRejectsInvalidNames(t *testing.T) {
 func TestAuthorityLifetimes(t *testing.T) {
 	root := createDomain(t, Policy{ClientAuthRequired: true, PeeringIdentities: true})
 	dom := layout.NewDomain(root)
-	dep := dom.Deployment()
+	dep := dom.Bundle()
 
 	ca := parseCert(t, dom.Authority().CACert())
 	peeringCA := parseCert(t, dom.Authority().PeeringCACert())
@@ -345,7 +345,7 @@ func TestBootstrapCredentialOutlivesRenewalCycle(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
 	dom := layout.NewDomain(root)
 
-	creds, err := os.ReadFile(dom.Deployment().BootstrapCreds())
+	creds, err := os.ReadFile(dom.Bundle().BootstrapCreds())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +479,7 @@ func TestOpenRejectsTamperedBrokerSecurity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := createDomain(t, DefaultPolicy())
-			path := layout.NewDomain(root).Deployment().BrokerAuthYAML()
+			path := layout.NewDomain(root).Bundle().BrokerAuthYAML()
 
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -505,7 +505,7 @@ func TestOpenRejectsTamperedBrokerSecurity(t *testing.T) {
 // served by the resolver for an account it does not describe.
 func TestOpenRejectsMisfiledAccountJWT(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
 	dom, err := Open(root)
 	if err != nil {
@@ -537,14 +537,14 @@ func TestOpenRejectsMisfiledAccountJWT(t *testing.T) {
 // the tree was assembled from two domains.
 func TestOpenRejectsASecondDeploymentAccount(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
 	other := createDomain(t, DefaultPolicy())
 	otherDom, err := Open(other)
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := layout.NewDomain(other).Deployment().BrokerAccountJWT(otherDom.AccountPublicKey())
+	src, err := layout.NewDomain(other).Bundle().BrokerAccountJWT(otherDom.AccountPublicKey())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +569,7 @@ func TestOpenRejectsASecondDeploymentAccount(t *testing.T) {
 // or the resolver will not find them.
 func TestOpenRequiresBothAccountJWTs(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
 	dom, err := Open(root)
 	if err != nil {
@@ -595,7 +595,7 @@ func TestValidateStagedCoversAccountJWTs(t *testing.T) {
 	}
 	// checkArtifacts must reach the account JWTs, not just the files named
 	// directly in the layout.
-	path, err := dom.Paths().Deployment().BrokerAccountJWT(dom.AccountPublicKey())
+	path, err := dom.Paths().Bundle().BrokerAccountJWT(dom.AccountPublicKey())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +618,7 @@ func TestValidateStagedCoversAccountJWTs(t *testing.T) {
 // NATS rejects the account at runtime, far from the cause.
 func TestOpenRejectsForeignDeploymentAccount(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
 	dom, err := Open(root)
 	if err != nil {
@@ -635,7 +635,7 @@ func TestOpenRejectsForeignDeploymentAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherPath, err := layout.NewDomain(other).Deployment().BrokerAccountJWT(otherDom.AccountPublicKey())
+	otherPath, err := layout.NewDomain(other).Bundle().BrokerAccountJWT(otherDom.AccountPublicKey())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -669,7 +669,7 @@ func TestOpenRejectsForeignDeploymentAccount(t *testing.T) {
 // The system account is held to the same standard as the deployment account.
 func TestOpenRejectsForeignSystemAccount(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	dep := layout.NewDomain(root).Deployment()
+	dep := layout.NewDomain(root).Bundle()
 
 	dom, err := Open(root)
 	if err != nil {
@@ -685,7 +685,7 @@ func TestOpenRejectsForeignSystemAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherSystemPath, err := layout.NewDomain(other).Deployment().BrokerAccountJWT(otherDom.SystemAccountPublicKey())
+	otherSystemPath, err := layout.NewDomain(other).Bundle().BrokerAccountJWT(otherDom.SystemAccountPublicKey())
 	if err != nil {
 		t.Fatal(err)
 	}

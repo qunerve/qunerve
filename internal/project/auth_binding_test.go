@@ -25,14 +25,14 @@ func TestResolveAuthArgDomainRootDescendsIntoDeployment(t *testing.T) {
 	if !argWasAbsolute {
 		t.Error("argWasAbsolute = false for an absolute argument")
 	}
-	if want := filepath.Join(domainRoot, "deployment"); root != want {
+	if want := filepath.Join(domainRoot, "bundle"); root != want {
 		t.Errorf("root = %q, want %q", root, want)
 	}
 }
 
 func TestResolveAuthArgDeploymentRootUsedDirectly(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-	depRoot := filepath.Join(domainRoot, "deployment")
+	depRoot := filepath.Join(domainRoot, "bundle")
 
 	root, _, err := ResolveAuthArg("/unused", depRoot)
 	if err != nil {
@@ -45,16 +45,16 @@ func TestResolveAuthArgDeploymentRootUsedDirectly(t *testing.T) {
 
 func TestResolveAuthArgBothMarkersIsRejected(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-	depRoot := filepath.Join(domainRoot, "deployment")
-	// Plant a config.yaml inside the deployment root too, so the
+	depRoot := filepath.Join(domainRoot, "bundle")
+	// Plant a authority.yaml inside the deployment root too, so the
 	// directory now carries both markers at once.
-	overwriteFile(t, filepath.Join(depRoot, "config.yaml"), "version: 1\ndomain: x\nroot: y\n")
+	overwriteFile(t, filepath.Join(depRoot, "authority.yaml"), "version: 1\ndomain: x\nroot: y\n")
 
 	_, _, err := ResolveAuthArg("/unused", depRoot)
 	if err == nil {
-		t.Fatal("a directory containing both config.yaml and deployment.yaml was accepted")
+		t.Fatal("a directory containing both authority.yaml and bundle.yaml was accepted")
 	}
-	if !strings.Contains(err.Error(), "both config.yaml and deployment.yaml") {
+	if !strings.Contains(err.Error(), "both authority.yaml and bundle.yaml") {
 		t.Errorf("error does not name the actual cause (got a downstream failure instead?): %v", err)
 	}
 }
@@ -68,9 +68,9 @@ func TestResolveAuthArgNeitherMarkerIsRejected(t *testing.T) {
 
 func TestResolveAuthArgIncompleteDeploymentIsRejected(t *testing.T) {
 	dir := t.TempDir()
-	overwriteFile(t, filepath.Join(dir, "deployment.yaml"), "not: valid\n")
+	overwriteFile(t, filepath.Join(dir, "bundle.yaml"), "not: valid\n")
 	if _, _, err := ResolveAuthArg("/unused", dir); err == nil {
-		t.Fatal("a deployment.yaml that fails to decode as the expected schema was accepted")
+		t.Fatal("a bundle.yaml that fails to decode as the expected schema was accepted")
 	}
 }
 
@@ -82,20 +82,20 @@ func TestResolveAuthArgIncompleteDeploymentIsRejected(t *testing.T) {
 func TestResolveAuthArgRejectsIncompleteDeploymentTreesForEveryRequiredArtifact(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		remove func(dep layout.Deployment) string
+		remove func(dep layout.Bundle) string
 	}{
-		{"trust CA", func(dep layout.Deployment) string { return dep.TrustCA() }},
-		{"peering CA", func(dep layout.Deployment) string { return dep.TrustPeeringCA() }},
-		{"badge verifier", func(dep layout.Deployment) string { return dep.TrustBadgeSigningPub() }},
-		{"bootstrap creds", func(dep layout.Deployment) string { return dep.BootstrapCreds() }},
-		{"broker server certificate", func(dep layout.Deployment) string { return dep.BrokerKeypair().Cert() }},
-		{"broker server key", func(dep layout.Deployment) string { return dep.BrokerKeypair().Key() }},
-		{"operator JWT", func(dep layout.Deployment) string { return dep.BrokerOperatorJWT() }},
-		{"broker-auth.yaml", func(dep layout.Deployment) string { return dep.BrokerAuthYAML() }},
+		{"trust CA", func(dep layout.Bundle) string { return dep.TrustCA() }},
+		{"peering CA", func(dep layout.Bundle) string { return dep.TrustPeeringCA() }},
+		{"badge verifier", func(dep layout.Bundle) string { return dep.TrustBadgeSigningPub() }},
+		{"bootstrap creds", func(dep layout.Bundle) string { return dep.BootstrapCreds() }},
+		{"broker server certificate", func(dep layout.Bundle) string { return dep.BrokerKeypair().Cert() }},
+		{"broker server key", func(dep layout.Bundle) string { return dep.BrokerKeypair().Key() }},
+		{"operator JWT", func(dep layout.Bundle) string { return dep.BrokerOperatorJWT() }},
+		{"broker-auth.yaml", func(dep layout.Bundle) string { return dep.BrokerAuthYAML() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-			dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+			dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 			path := tc.remove(dep)
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
@@ -116,7 +116,7 @@ func TestResolveAuthArgRejectsMissingBadgeDirectories(t *testing.T) {
 	for _, kind := range []layout.Kind{layout.KindSidecar, layout.KindOperator} {
 		t.Run(string(kind), func(t *testing.T) {
 			domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-			dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+			dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 			dir, err := dep.BadgeKindDir(kind)
 			if err != nil {
 				t.Fatal(err)
@@ -132,12 +132,12 @@ func TestResolveAuthArgRejectsMissingBadgeDirectories(t *testing.T) {
 	}
 }
 
-// Neither deployment.yaml nor broker-auth.yaml names the deployment
+// Neither bundle.yaml nor broker-auth.yaml names the deployment
 // account's public key, so its JWT can't be checked by exact path the way
 // the system account's is — only that broker/accounts/ holds both.
 func TestResolveAuthArgRejectsMissingDeploymentAccountJWT(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-	dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+	dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 	entries, err := os.ReadDir(dep.BrokerAccountsDir())
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestResolveAuthArgRejectsMissingDeploymentAccountJWT(t *testing.T) {
 
 func TestResolveAuthArgRejectsMissingBootstrapKeypairWhenPolicyRequiresIt(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.Policy{ClientAuthRequired: true, PeeringIdentities: true})
-	dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+	dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 	if err := os.RemoveAll(dep.BootstrapKeypair().Dir()); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestResolveAuthArgRejectsMissingBootstrapKeypairWhenPolicyRequiresIt(t *tes
 // account.
 func TestValidateAccountJWTsRejectsAGarbageFileNamedLikeAnAccountJWT(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-	dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+	dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 
 	opClaims := mustDecodeOperatorClaims(t, dep)
 	entries, err := os.ReadDir(dep.BrokerAccountsDir())
@@ -208,7 +208,7 @@ func TestValidateAccountJWTsRejectsAGarbageFileNamedLikeAnAccountJWT(t *testing.
 func TestValidateAccountJWTsRejectsAnExtraLegitimateDeploymentAccount(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
 	dom := layout.NewDomain(domainRoot)
-	dep := dom.Deployment()
+	dep := dom.Bundle()
 
 	operatorSeed := mustReadFile(t, dom.Authority().OperatorSeed())
 	opKP, err := nkeys.FromSeed(operatorSeed)
@@ -242,7 +242,7 @@ func TestValidateAccountJWTsRejectsAnExtraLegitimateDeploymentAccount(t *testing
 	}
 }
 
-func mustDecodeOperatorClaims(t *testing.T, dep layout.Deployment) *jwt.OperatorClaims {
+func mustDecodeOperatorClaims(t *testing.T, dep layout.Bundle) *jwt.OperatorClaims {
 	t.Helper()
 	data := mustReadFile(t, dep.BrokerOperatorJWT())
 	claims, err := jwt.DecodeOperatorClaims(string(data))
@@ -252,21 +252,21 @@ func mustDecodeOperatorClaims(t *testing.T, dep layout.Deployment) *jwt.Operator
 	return claims
 }
 
-// --- validateDeploymentLayout: type, not merely presence ---------------------
+// --- validateBundleLayout: type, not merely presence ---------------------
 
 // A directory sitting where a required file belongs previously satisfied a
 // bare existence check.
 func TestValidateDeploymentLayoutRejectsADirectoryWhereAFileBelongs(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		path func(dep layout.Deployment) string
+		path func(dep layout.Bundle) string
 	}{
-		{"bootstrap.creds", func(dep layout.Deployment) string { return dep.BootstrapCreds() }},
-		{"server-key.pem", func(dep layout.Deployment) string { return dep.BrokerKeypair().Key() }},
+		{"bootstrap.creds", func(dep layout.Bundle) string { return dep.BootstrapCreds() }},
+		{"server-key.pem", func(dep layout.Bundle) string { return dep.BrokerKeypair().Key() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-			dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+			dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 			path := tc.path(dep)
 
 			if err := os.Remove(path); err != nil {
@@ -287,7 +287,7 @@ func TestValidateDeploymentLayoutRejectsADirectoryWhereAFileBelongs(t *testing.T
 // bare existence check too.
 func TestValidateDeploymentLayoutRejectsAFileWhereABadgeDirectoryBelongs(t *testing.T) {
 	domainRoot := newDomainOnly(t, workspace.DefaultPolicy())
-	dep := layout.NewDeployment(filepath.Join(domainRoot, "deployment"))
+	dep := layout.NewBundle(filepath.Join(domainRoot, "bundle"))
 	dir, err := dep.BadgeKindDir(layout.KindSidecar)
 	if err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestResolveAuthArgRelativeIsResolvedAgainstInvocationDir(t *testing.T) {
 	if argWasAbsolute {
 		t.Error("argWasAbsolute = true for a relative argument")
 	}
-	if want := filepath.Join(domainRoot, "deployment"); root != want {
+	if want := filepath.Join(domainRoot, "bundle"); root != want {
 		t.Errorf("root = %q, want %q", root, want)
 	}
 }
@@ -329,24 +329,24 @@ func TestResolveAuthArgEmptyIsRejected(t *testing.T) {
 // --- RebaseRoot: what auth.yaml's root field stores ---------------------
 
 func TestRebaseRootAbsoluteArgIsStoredAbsolute(t *testing.T) {
-	got, err := RebaseRoot("/project", "/var/run/qunerve/deployment", true)
+	got, err := RebaseRoot("/project", "/var/run/qunerve/bundle", true)
 	if err != nil {
 		t.Fatalf("RebaseRoot: %v", err)
 	}
-	if got != "/var/run/qunerve/deployment" {
+	if got != "/var/run/qunerve/bundle" {
 		t.Errorf("got %q, want the absolute deployment root unchanged", got)
 	}
 }
 
 // Project creation with a relative auth argument creates the project directory,
 // so root must be
-// stored as ../example-security/deployment, not the argument as given.
+// stored as ../example-security/bundle, not the argument as given.
 func TestRebaseRootRelativeArgIsRebasedOntoProjectDir(t *testing.T) {
-	got, err := RebaseRoot("/work/example", "/work/example-security/deployment", false)
+	got, err := RebaseRoot("/work/example", "/work/example-security/bundle", false)
 	if err != nil {
 		t.Fatalf("RebaseRoot: %v", err)
 	}
-	if want := filepath.Join("..", "example-security", "deployment"); got != want {
+	if want := filepath.Join("..", "example-security", "bundle"); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

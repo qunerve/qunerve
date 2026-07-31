@@ -13,6 +13,7 @@ import (
 
 	brokerv1 "github.com/qunerve/qunerve/api/broker/v1"
 	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/project"
 )
 
 // removePIDFileIfMatches best-effort removes ws.PIDPath() only if its
@@ -202,9 +203,7 @@ var errStoppedDuringStartup = errors.New("stopped during startup")
 // Factored out of RunChild so this race is directly testable without
 // going through RunChild's own blocking post-readiness wait, which —
 // like cmd/qunerve/project's runSidecarDaemon — has no clean way to stop
-// itself from within the same test process (see
-// TestCmdSidecarStartConnectsToRealBroker's doc comment for the same
-// reasoning applied there).
+// itself from within the same test process.
 func waitReadyOrStop(svc *Service, sigChan <-chan os.Signal, deadline time.Duration) error {
 	cancel := make(chan struct{})
 	defer close(cancel)
@@ -292,7 +291,7 @@ func RunChild(args ChildArgs, logOutput io.Writer) error {
 	// this project's broker records the exact same effective-config
 	// path, so that alone could never tell this launch apart from a
 	// replacement; the launch identifier ClaimBroker minted fresh for
-	// this specific claim episode can. See its own doc comment for more.
+	// this specific claim episode distinguishes this launch from another.
 	defer cliprocess.DeregisterIfMatchesLaunch( //nolint:errcheck // best-effort
 		args.RegistrationID, os.Getpid(), args.LaunchIdentifier)
 	// Workspace.PIDPath is best-effort and purely informational — never
@@ -302,7 +301,11 @@ func RunChild(args ChildArgs, logOutput io.Writer) error {
 	// this process's own late cleanup would otherwise race after
 	// exiting. A hard kill (SIGKILL, crash) still leaves it stale; this
 	// only covers RunChild's own graceful exit paths.
-	defer removePIDFileIfMatches(NewWorkspace(args.ProjectRoot), os.Getpid())
+	stateRoot, err := project.ResolveStateRoot(args.ProjectRoot)
+	if err != nil {
+		return err
+	}
+	defer removePIDFileIfMatches(NewWorkspaceAt(args.ProjectRoot, stateRoot), os.Getpid())
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)

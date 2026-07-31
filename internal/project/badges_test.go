@@ -85,7 +85,7 @@ func TestCrossCheck3WrongKindIsRejected(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
 
 	// An operator badge presented where a sidecar badge is expected.
-	dep := layout.NewDeployment(f.depRoot())
+	dep := layout.NewBundle(f.depRoot())
 	operatorBadge, err := dep.Badge(layout.KindOperator, "local")
 	if err != nil {
 		t.Fatal(err)
@@ -113,14 +113,14 @@ func TestCrossCheck5IdentitySetMustMatchPolicySnapshotExactly(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy()) // client_auth_required: false
 
 	// The badge was legitimately issued without a client certificate. Now
-	// claim, consistently in both deployment.yaml and broker-auth.yaml,
+	// claim, consistently in both bundle.yaml and broker-auth.yaml,
 	// that the policy requires one — both files are unsigned, so this is
 	// exactly the after-the-fact tampering check 5 exists to catch. Editing
 	// both keeps the broker-posture cross-check (which runs earlier, over
 	// exactly these two files) satisfied, so this test isolates check 5
 	// rather than tripping that one instead.
 	for _, path := range []string{
-		filepath.Join(f.depRoot(), "deployment.yaml"),
+		filepath.Join(f.depRoot(), "bundle.yaml"),
 		filepath.Join(f.depRoot(), "broker", "broker-auth.yaml"),
 	} {
 		data := string(mustReadFile(t, path))
@@ -206,7 +206,7 @@ func TestUndeclaredBadgeIsUnusedNotAnError(t *testing.T) {
 	}
 
 	// And it must never be deleted by a mere Load.
-	path, err := layout.NewDeployment(f.depRoot()).Badge(layout.KindSidecar, "orphan")
+	path, err := layout.NewBundle(f.depRoot()).Badge(layout.KindSidecar, "orphan")
 	if err != nil {
 		t.Fatal(err)
 	}

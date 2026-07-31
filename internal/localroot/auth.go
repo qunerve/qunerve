@@ -9,6 +9,7 @@ import (
 
 	"github.com/qunerve/qunerve/internal/auth/layout"
 	"github.com/qunerve/qunerve/internal/auth/workspace"
+	"github.com/qunerve/qunerve/internal/fstx"
 	"github.com/qunerve/qunerve/internal/project"
 )
 
@@ -30,7 +31,7 @@ type NewAuthOptions struct {
 // When the child is absent, NewAuth stages the complete child — .gitignore,
 // .qunerve/, and auth/ — and publishes it with one rename. When a valid
 // child already exists, it composes with an absent auth/ (generating a
-// default-policy domain), a config-only auth/config.yaml declaration with
+// default-policy domain), a config-only auth/authority.yaml declaration with
 // no issued artifacts (generating from that declaration), a valid
 // project-only child (generating auth/ and then reconfiguring project/ to
 // auth: required), or the narrowly defined interrupted composition state:
@@ -78,21 +79,41 @@ func NewAuth(opts NewAuthOptions) error {
 }
 
 // newAuthRootLevel builds an entirely new Qunerve root containing only
-// auth/, staged and published with one rename.
+// auth/, staged beside root and published with one rename. If a concurrent
+// transaction publishes root first, newAuthRootLevel falls back to
+// composing with the now-existing root instead of failing.
 func newAuthRootLevel(root, domainName string) error {
-	return buildStagedRoot(root, func(staging string) error {
-		return workspace.Create(workspace.CreateOptions{
-			Name:   domainName,
-			Root:   filepath.Join(staging, "auth"),
-			Policy: workspace.DefaultPolicy(),
-		})
-	})
+	tx, err := fstx.BeginNewRoot(root)
+	if err != nil {
+		if errors.Is(err, fstx.ErrRootAlreadyExists) {
+			return ensureAuthInExistingRoot(root, domainName, "qunerve auth new")
+		}
+		return err
+	}
+	defer tx.Close()
+
+	staging := tx.RootStagingDir()
+	if err := writeNewRootGitIgnore(staging); err != nil {
+		return err
+	}
+	if err := workspace.Create(workspace.CreateOptions{
+		Name:   domainName,
+		Root:   filepath.Join(staging, "auth"),
+		Policy: workspace.DefaultPolicy(),
+	}); err != nil {
+		return err
+	}
+	return tx.PublishRoot()
 }
 
 // ensureAuthInExistingRoot adds or generates auth/ inside an already-existing,
 // recognized Qunerve root, then reconfigures an existing project-only child to
 // auth: required. Both auth new and auth init use this one workflow so they
-// enforce identical layout and binding rules.
+// enforce identical layout and binding rules. It runs under root's
+// transaction lock so it never interleaves with a concurrent setup command
+// against the same root; the recognized-root check runs before that lock is
+// acquired, so a directory this package must never touch is never mutated
+// even by beginning a transaction against it.
 func ensureAuthInExistingRoot(root, domainName, command string) error {
 	ok, err := isRecognizedRoot(root)
 	if err != nil {
@@ -101,6 +122,12 @@ func ensureAuthInExistingRoot(root, domainName, command string) error {
 	if !ok {
 		return fmt.Errorf("%s exists and contains entries %s does not recognize; refusing to modify it", root, command)
 	}
+
+	tx, err := fstx.Begin(root)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
 
 	projState, err := inspectProject(root)
 	if err != nil {
@@ -128,10 +155,7 @@ func ensureAuthInExistingRoot(root, domainName, command string) error {
 		}
 	}
 
-	if err := ensureRootQunerveDir(root); err != nil {
-		return err
-	}
-	if err := ensureRootGitIgnore(root); err != nil {
+	if err := ensureRootGitIgnore(tx, root); err != nil {
 		return err
 	}
 
@@ -197,7 +221,7 @@ type ConfigureAuthOptions struct {
 	// ProjectDir is the immediate current project.
 	ProjectDir string
 	// AuthArg is the raw auth argument: an auth-domain root or a delivered
-	// deployment root.
+	// bundle root.
 	AuthArg string
 	// InvocationDir is the directory AuthArg is resolved against — the
 	// caller's working directory, which is ProjectDir for every real
@@ -208,7 +232,7 @@ type ConfigureAuthOptions struct {
 // ConfigureAuth implements `qunerve auth config <path>`: it points
 // ProjectDir at externally delivered auth, creating no local auth/. It
 // never opens authority/ — only project.ResolveAuthArg's marker check
-// (config.yaml vs. deployment.yaml) and the delivered deployment/ subtree
+// (authority.yaml vs. bundle.yaml) and the delivered bundle/ subtree
 // are read.
 func ConfigureAuth(opts ConfigureAuthOptions) error {
 	return project.ConfigureAuth(project.ConfigureAuthOptions{

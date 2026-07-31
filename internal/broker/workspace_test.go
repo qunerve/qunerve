@@ -231,7 +231,7 @@ func TestDeploymentSecurityIdentityChangesWithDeploymentAccount(t *testing.T) {
 		t.Fatalf("DeploymentSecurityIdentity() = %v, want success", err)
 	}
 
-	dep := layout.NewDeployment(snap.Root)
+	dep := layout.NewBundle(snap.Root)
 	deployAcctPath, err := dep.BrokerAccountJWT(snap.DeploymentAccount)
 	if err != nil {
 		t.Fatal(err)

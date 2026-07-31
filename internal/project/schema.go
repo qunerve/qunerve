@@ -47,7 +47,7 @@ type DeploymentConfig struct {
 
 // BrokerDeclaration is qunerve.yaml's broker: block. ClientAuth is not a
 // field here — whether the broker demands a client certificate is decided
-// once, for the life of the domain, in the domain's own config.yaml
+// once, for the life of the domain, in the domain's own authority.yaml
 // and cannot be adjusted per deployment.
 type BrokerDeclaration struct {
 	ClientURL string `yaml:"client_url"`
@@ -215,7 +215,7 @@ func (b *Binding) validate() error {
 	return errors.Join(errs...)
 }
 
-// tlsPolicyDocument is deployment.yaml's TLS-issuance-policy snapshot, on
+// tlsPolicyDocument is bundle.yaml's TLS-issuance-policy snapshot, on
 // the project side of the boundary. It mirrors
 // internal/auth/workspace's own policy shape rather than importing it —
 // workspace holds the authority and is closed to this package.
@@ -242,9 +242,9 @@ func (d tlsPolicyDocument) decode() tlsPolicy {
 	}
 }
 
-// deploymentYAMLDocument is <root>/deployment.yaml: the domain's identity
+// bundleYAMLDocument is <root>/bundle.yaml: the domain's identity
 // and the policy snapshot every badge is checked against.
-type deploymentYAMLDocument struct {
+type bundleYAMLDocument struct {
 	Version int               `yaml:"version"`
 	Domain  string            `yaml:"domain"`
 	TLS     tlsPolicyDocument `yaml:"tls"`

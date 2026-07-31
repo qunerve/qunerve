@@ -70,7 +70,7 @@ func bootstrapOptions(snap project.BrokerRenderSnapshot) natsadapter.Options {
 		return natsadapter.Options{}
 	}
 
-	dep := layout.NewDeployment(snap.Root)
+	dep := layout.NewBundle(snap.Root)
 	opts := natsadapter.Options{
 		CredentialsFile: dep.BootstrapCreds(),
 		ServerCAFile:    dep.TrustCA(),

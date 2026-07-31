@@ -149,8 +149,8 @@ func TestBootstrapOptionsInsecureIsAnonymous(t *testing.T) {
 // hand-assembled path — and never enables client auth when the domain's
 // policy does not require it.
 func TestBootstrapOptionsRequiredResolvesBootstrapCredentialAndCA(t *testing.T) {
-	root := filepath.Join("some", "deployment", "root")
-	dep := layout.NewDeployment(root)
+	root := filepath.Join("some", "bundle", "root")
+	dep := layout.NewBundle(root)
 
 	got := bootstrapOptions(project.BrokerRenderSnapshot{
 		Insecure:           false,
@@ -177,8 +177,8 @@ func TestBootstrapOptionsRequiredResolvesBootstrapCredentialAndCA(t *testing.T) 
 // and only then, exactly when that policy requires broker client
 // authentication.
 func TestBootstrapOptionsRequiredWithClientAuthResolvesBootstrapKeypair(t *testing.T) {
-	root := filepath.Join("some", "deployment", "root")
-	dep := layout.NewDeployment(root)
+	root := filepath.Join("some", "bundle", "root")
+	dep := layout.NewBundle(root)
 	kp := dep.BootstrapKeypair()
 
 	got := bootstrapOptions(project.BrokerRenderSnapshot{
@@ -206,8 +206,8 @@ func TestBootstrapOptionsRequiredWithClientAuthResolvesBootstrapKeypair(t *testi
 // wrongly-set RequireClientAuth to have silently opened anyway.
 func TestBootstrapOptionsNeverReadsBootstrapKeypairWhenPolicyAllowsNone(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy()) // ClientAuthRequired: false
-	depRoot := filepath.Join(f.domain, "deployment")
-	dep := layout.NewDeployment(depRoot)
+	depRoot := filepath.Join(f.domain, "bundle")
+	dep := layout.NewBundle(depRoot)
 
 	if _, err := os.Stat(dep.BootstrapKeypair().Dir()); err == nil {
 		t.Fatal("bootstrap keypair directory exists despite ClientAuthRequired: false")

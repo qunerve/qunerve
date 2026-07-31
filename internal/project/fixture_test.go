@@ -10,7 +10,7 @@ import (
 )
 
 // projectFixture is a real domain (created through the production workspace
-// package, exactly as `security new` would) plus a hand-assembled project
+// package, exactly as `qunerve auth new` would) plus a hand-assembled project
 // pointing at it. Building fixtures this way — rather than importing
 // workspace from production code — is what proves this package's own
 // checks against artifacts an authority actually issued, while the
@@ -45,21 +45,21 @@ func newProjectFixture(t *testing.T, policy workspace.Policy) projectFixture {
 	}
 
 	projectDir := t.TempDir()
-	depRoot := filepath.Join(domainRoot, "deployment")
+	depRoot := filepath.Join(domainRoot, "bundle")
 	writeProjectFiles(t, projectDir, depRoot, "example-security", AuthRequired, "tls://127.0.0.1:4222")
 	writeSidecar(t, projectDir, "api")
 
 	return projectFixture{dir: projectDir, domain: domainRoot}
 }
 
-// depRoot is the domain's deployment/ subtree, the value a real
+// depRoot is the domain's bundle/ subtree, the value a real
 // project auth configuration would have resolved and stored.
 func (f projectFixture) depRoot() string {
-	return filepath.Join(f.domain, "deployment")
+	return filepath.Join(f.domain, "bundle")
 }
 
 // newDomainOnly creates a real domain — via the same production workspace
-// package a real `security new` would use — and nothing else: no project,
+// package a real `qunerve auth new` would use — and nothing else: no project,
 // no badges. It is what project creation and auth configuration see before
 // either has ever run, which newProjectFixture's pre-built project does
 // not exercise.

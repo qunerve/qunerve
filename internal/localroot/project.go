@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/fstx"
 	"github.com/qunerve/qunerve/internal/project"
 )
 
@@ -59,23 +60,42 @@ func NewProject(opts NewProjectOptions) error {
 }
 
 // newRootLevel builds an entirely new Qunerve root: .gitignore, .qunerve/,
-// and an auth: none project/, staged together and published with one
-// rename.
+// and an auth: none project/, staged beside root and published with one
+// rename. If a concurrent transaction publishes root first, newRootLevel
+// falls back to composing with the now-existing root instead of failing.
 func newRootLevel(root, projectName string) error {
-	return buildStagedRoot(root, func(staging string) error {
-		return project.New(project.NewOptions{
-			Name:          projectName,
-			Target:        filepath.Join(staging, "project"),
-			InvocationDir: staging,
-		})
-	})
+	tx, err := fstx.BeginNewRoot(root)
+	if err != nil {
+		if errors.Is(err, fstx.ErrRootAlreadyExists) {
+			return newIntoExistingRoot(root, projectName)
+		}
+		return err
+	}
+	defer tx.Close()
+
+	staging := tx.RootStagingDir()
+	if err := writeNewRootGitIgnore(staging); err != nil {
+		return err
+	}
+	if err := project.New(project.NewOptions{
+		Name:          projectName,
+		Target:        filepath.Join(staging, "project"),
+		InvocationDir: staging,
+	}); err != nil {
+		return err
+	}
+	return tx.PublishRoot()
 }
 
 // newIntoExistingRoot adds project/ to an already-existing, recognized
 // Qunerve root. The only state New composes with here is a generated
 // (issued) auth/ and no project/ — every other existing state, including a
 // config-only auth/ declaration with no issued artifacts yet, is refused
-// without modification.
+// without modification. It runs under root's transaction lock so it never
+// interleaves with a concurrent setup command against the same root; the
+// recognized-root check runs before that lock is acquired, so a directory
+// this package must never touch — such as an application root containing
+// services/ — is never mutated even by beginning a transaction against it.
 func newIntoExistingRoot(root, projectName string) error {
 	ok, err := isRecognizedRoot(root)
 	if err != nil {
@@ -84,6 +104,13 @@ func newIntoExistingRoot(root, projectName string) error {
 	if !ok {
 		return fmt.Errorf("%s exists and contains entries qunerve new does not recognize; refusing to modify it", root)
 	}
+
+	tx, err := fstx.Begin(root)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+
 	projState, err := inspectProject(root)
 	if err != nil {
 		return err
@@ -145,6 +172,13 @@ func InitializeProject(opts InitializeProjectOptions) error {
 	if !ok {
 		return fmt.Errorf("%s contains entries qunerve init does not recognize; refusing to modify it", root)
 	}
+
+	tx, err := fstx.Begin(root)
+	if err != nil {
+		return err
+	}
+	defer tx.Close()
+
 	projState, err := inspectProject(root)
 	if err != nil {
 		return err
@@ -163,10 +197,6 @@ func InitializeProject(opts InitializeProjectOptions) error {
 			filepath.Join(root, "auth"), root)
 	}
 
-	if err := ensureRootQunerveDir(root); err != nil {
-		return err
-	}
-
 	target := filepath.Join(root, "project")
 	newOpts := project.NewOptions{Name: projectName, Target: target, InvocationDir: root}
 	if authSt == authIssued {
@@ -176,8 +206,8 @@ func InitializeProject(opts InitializeProjectOptions) error {
 		return err
 	}
 
-	if err := ensureRootGitIgnore(root); err != nil {
-		os.RemoveAll(target)
+	if err := ensureRootGitIgnore(tx, root); err != nil {
+		os.RemoveAll(target) //nolint:errcheck // best-effort rollback; the update error is already being returned
 		return fmt.Errorf("update %s: %w (the newly published project was removed)", filepath.Join(root, ".gitignore"), err)
 	}
 	return nil

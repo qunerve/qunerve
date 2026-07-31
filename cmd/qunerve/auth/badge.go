@@ -45,7 +45,7 @@ func cmdBadgeNew(args []string) error {
 	}
 	issued, issueErr := workspace.IssueBadges(dom, kind, names)
 	for _, name := range issued {
-		path, _ := dom.Paths().Deployment().Badge(kind, name)
+		path, _ := dom.Paths().Bundle().Badge(kind, name)
 		fmt.Printf("created %s badge %q at %s\n", kind, name, path)
 	}
 	if issueErr != nil {
@@ -57,8 +57,8 @@ func cmdBadgeNew(args []string) error {
 // cmdBadgeReissue implements `qunerve auth badge reissue <kind> <name>`.
 //
 // This replaces a credential; it does not revoke the one it replaces. The
-// previous badge remains valid until it expires on its own — reissue is for
-// planned rotation, not for responding to a leak.
+// previous badge remains valid until it expires on its own. Reissue renews a
+// credential; it does not invalidate a credential that may have leaked.
 func cmdBadgeReissue(args []string) error {
 	kind, names, err := parseKindAndNames(args, badgeReissueUsage, 1)
 	if err != nil {
@@ -76,7 +76,7 @@ func cmdBadgeReissue(args []string) error {
 	if err := workspace.ReissueBadge(dom, kind, name); err != nil {
 		return err
 	}
-	path, _ := dom.Paths().Deployment().Badge(kind, name)
+	path, _ := dom.Paths().Bundle().Badge(kind, name)
 	fmt.Printf("reissued %s badge %q at %s\n", kind, name, path)
 	fmt.Println()
 	fmt.Println("This replaces the credential; it does not revoke the one it replaces.")

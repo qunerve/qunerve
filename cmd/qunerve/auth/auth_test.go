@@ -217,7 +217,7 @@ func TestDomainLifecycleThroughRun(t *testing.T) {
 func TestStatusReportsRatherThanFailsOnPolicyMismatch(t *testing.T) {
 	_, authDir := newAuthDomain(t, "example")
 
-	configYAML := filepath.Join(authDir, "config.yaml")
+	configYAML := filepath.Join(authDir, "authority.yaml")
 	data, err := os.ReadFile(configYAML)
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestCertReissueRepairsAnUnrepairableKeypairThroughRun(t *testing.T) {
 	_, authDir := newAuthDomain(t, "example")
 	chdir(t, authDir)
 
-	dep := layout.NewDomain(authDir).Deployment()
+	dep := layout.NewDomain(authDir).Bundle()
 	kp := dep.BrokerKeypair()
 	prev := dep.BrokerKeypairPrevious()
 

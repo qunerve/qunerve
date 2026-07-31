@@ -39,18 +39,18 @@ func TestOpenRejectsNonDomain(t *testing.T) {
 
 	// A domain root with no deployment subtree is distinguishable from "you
 	// are in the wrong directory", so the operator is told which it is.
-	t.Run("config.yaml without deployment", func(t *testing.T) {
+	t.Run("authority.yaml without deployment", func(t *testing.T) {
 		dir := t.TempDir()
 		body := "version: 1\nname: half\nmode: local\ntls:\n  broker:\n    client_auth_required: false\n" +
 			"  peering:\n    identities_enabled: true\nbroker:\n  certificate_sans:\n    - localhost\n"
-		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(body), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "authority.yaml"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		_, err := Open(dir)
 		if !errors.Is(err, ErrNotADomain) {
 			t.Fatalf("err = %v, want ErrNotADomain", err)
 		}
-		if !strings.Contains(err.Error(), "deployment.yaml") {
+		if !strings.Contains(err.Error(), "bundle.yaml") {
 			t.Errorf("error does not say what is missing: %v", err)
 		}
 	})
@@ -63,8 +63,8 @@ func TestOpenRejectsNonDomain(t *testing.T) {
 	// so it must be refused rather than partially decoded into one.
 	t.Run("a deployment project's auth.yaml", func(t *testing.T) {
 		dir := t.TempDir()
-		body := "version: 1\ndomain: example-security\nroot: ../example-security/deployment\n"
-		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(body), 0o600); err != nil {
+		body := "version: 1\ndomain: example-security\nroot: ../example-security/bundle\n"
+		if err := os.WriteFile(filepath.Join(dir, "authority.yaml"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := OpenForWriting(dir); err == nil {
@@ -78,7 +78,7 @@ func TestOpenRejectsNonDomain(t *testing.T) {
 // broker posture together.
 func TestOpenRefusesEditedPolicy(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	securityYAML := layout.NewDomain(root).ConfigYAML()
+	securityYAML := layout.NewDomain(root).AuthorityYAML()
 
 	before := snapshotTree(t, root)
 
@@ -88,7 +88,7 @@ func TestOpenRefusesEditedPolicy(t *testing.T) {
 	}
 	edited := strings.Replace(string(data), "client_auth_required: false", "client_auth_required: true", 1)
 	if edited == string(data) {
-		t.Fatal("test setup: policy line not found in config.yaml")
+		t.Fatal("test setup: policy line not found in authority.yaml")
 	}
 	if err := os.WriteFile(securityYAML, []byte(edited), 0o600); err != nil {
 		t.Fatal(err)
@@ -124,13 +124,13 @@ func TestOpenRefusesEditedPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Open(root); err != nil {
-		t.Fatalf("Open after restoring config.yaml: %v", err)
+		t.Fatalf("Open after restoring authority.yaml: %v", err)
 	}
 }
 
 func TestOpenRejectsUnknownFields(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	securityYAML := layout.NewDomain(root).ConfigYAML()
+	securityYAML := layout.NewDomain(root).AuthorityYAML()
 
 	data, err := os.ReadFile(securityYAML)
 	if err != nil {
@@ -146,7 +146,7 @@ func TestOpenRejectsUnknownFields(t *testing.T) {
 
 func TestOpenRejectsDomainNameMismatch(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	deploymentYAML := layout.NewDomain(root).Deployment().DeploymentYAML()
+	deploymentYAML := layout.NewDomain(root).Bundle().BundleYAML()
 
 	data, err := os.ReadFile(deploymentYAML)
 	if err != nil {

@@ -14,7 +14,7 @@ import (
 
 // TrustMaterial is the public trust anchors a badge is checked against:
 // the domain's badge verifier and its two certificate authorities. All
-// three are ordinary public material — read from a mounted deployment/
+// three are ordinary public material — read from a mounted bundle/
 // tree's trust/ directory — never from a domain's authority/, which this
 // package has no way to reach.
 type TrustMaterial struct {
@@ -50,7 +50,7 @@ func Insecure() SecuritySource {
 
 // FromBadge builds a SecuritySource from a sidecar badge and the trust
 // anchors it is checked against — typically read from a mounted
-// deployment/ tree's badges/sidecar/<name>.badge and trust/ files.
+// bundle/ tree's badges/sidecar/<name>.badge and trust/ files.
 // Resolution validates the badge signature, kind, lifetime, identity, and
 // embedded certificates. NewClient therefore fails at construction rather
 // than at first connect.

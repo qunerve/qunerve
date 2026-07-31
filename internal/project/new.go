@@ -10,11 +10,12 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// projectGitIgnoreBody keeps machine-specific state out of source control:
-// the binding (never portable — it names a local or mounted path) and
-// process state, while committing everything else in the tree.
-const projectGitIgnoreBody = "# The binding and process state are machine-specific. Ignore both.\n" +
-	"auth.yaml\n.qunerve/\n"
+// projectGitIgnoreBody keeps the machine-specific auth binding out of source
+// control. Runtime state is rooted above a local project or is supplied by a
+// deployment environment, so this portable configuration tree does not own a
+// second ignored state directory.
+const projectGitIgnoreBody = "# The auth binding names local or mounted material.\n" +
+	"auth.yaml\n"
 
 // brokerConfSeed is the initial user-owned NATS configuration.
 // project creation
@@ -26,14 +27,12 @@ const projectGitIgnoreBody = "# The binding and process state are machine-specif
 // nothing in the CLI's own output ever told them to write. After creation
 // Qunerve never rewrites this file again; every subsequent edit, loopback
 // or not, belongs to the operator.
-const brokerConfSeed = "# Configure the generated development broker to loopback only.\n" +
+const brokerConfSeedPrefix = "# Configure the generated development broker to loopback only.\n" +
 	"host: 127.0.0.1\n" +
 	"port: 4222\n" +
 	"\n" +
 	"# Keep this project's JetStream state in ignored local storage.\n" +
-	"jetstream {\n" +
-	"  store_dir: \".qunerve/broker/jetstream\"\n" +
-	"}\n"
+	"jetstream {\n"
 
 // NewOptions configures New.
 type NewOptions struct {
@@ -89,8 +88,8 @@ func New(opts NewOptions) error {
 		if err != nil {
 			return err
 		}
-		var snapshot deploymentYAMLDocument
-		if err := decodeStrict(filepath.Join(root, "deployment.yaml"), &snapshot); err != nil {
+		var snapshot bundleYAMLDocument
+		if err := decodeStrict(filepath.Join(root, "bundle.yaml"), &snapshot); err != nil {
 			return err
 		}
 		mode = AuthRequired
@@ -116,7 +115,18 @@ func New(opts NewOptions) error {
 		return fmt.Errorf("restrict staging directory: %w", err)
 	}
 
-	if err := writeProjectSkeleton(staging, opts.Name, mode, clientURL); err != nil {
+	// Decide state placement from the final project location, not the hidden
+	// sibling staging directory. A local root's project is staged beneath a
+	// temporary root whose name is deliberately not "project".
+	stateRoot, err := ResolveStateRoot(opts.Target)
+	if err != nil {
+		return err
+	}
+	storeDir, err := RelativeStatePath(opts.Target, stateRoot, "broker", "jetstream")
+	if err != nil {
+		return err
+	}
+	if err := writeProjectSkeleton(staging, opts.Name, mode, clientURL, storeDir); err != nil {
 		return err
 	}
 	if mode == AuthRequired {
@@ -170,7 +180,7 @@ func publishTarget(staging, target string) error {
 
 // writeProjectSkeleton lays down the parts of a project every deployment
 // has, auth or none.
-func writeProjectSkeleton(dir, name string, mode AuthMode, clientURL string) error {
+func writeProjectSkeleton(dir, name string, mode AuthMode, clientURL, storeDir string) error {
 	cfg := DeploymentConfig{Version: schemaVersion, Name: name, Auth: mode}
 	cfg.Broker.ClientURL = clientURL
 	body, err := marshalDocument("qunerve.yaml", &cfg)
@@ -186,7 +196,8 @@ func writeProjectSkeleton(dir, name string, mode AuthMode, clientURL string) err
 	if err := mkdirAll(filepath.Join(dir, "sidecars"), filepath.Join(dir, "broker")); err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(dir, "broker", "broker.conf"), []byte(brokerConfSeed), layout.PublicFileMode); err != nil {
+	brokerConf := brokerConfSeedPrefix + "  store_dir: \"" + filepath.ToSlash(storeDir) + "\"\n}\n"
+	if err := writeFile(filepath.Join(dir, "broker", "broker.conf"), []byte(brokerConf), layout.PublicFileMode); err != nil {
 		return err
 	}
 	return syncDir(dir)

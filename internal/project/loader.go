@@ -123,7 +123,9 @@ type Resolved struct {
 // exported fields, which are ordinary mutable Go struct fields a caller
 // can change at any time after Load returns.
 type BrokerRenderSnapshot struct {
-	ProjectDir    string
+	ProjectDir string
+	// StateRoot is the sealed local runtime-state directory selected by Load.
+	StateRoot     string
 	Insecure      bool
 	Root          string // resolved, absolute; zero value when Insecure
 	SystemAccount string
@@ -158,6 +160,15 @@ func (r *Resolved) BrokerRenderSnapshot() BrokerRenderSnapshot {
 // never by constructing a path itself, and Load never resolves lazily once
 // asked — the common steps always run in full before scope is consulted.
 func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("make project directory absolute: %w", err)
+	}
+	dir = absDir
+	stateRoot, err := ResolveStateRoot(dir)
+	if err != nil {
+		return nil, err
+	}
 	depCfg, err := loadDeploymentConfig(dir)
 	if err != nil {
 		return nil, err
@@ -177,7 +188,7 @@ func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
 		}
 		return &Resolved{
 			ProjectDir: dir, Deployment: depCfg, Insecure: true,
-			brokerRender: BrokerRenderSnapshot{ProjectDir: dir, Insecure: true, ClientURL: depCfg.Broker.ClientURL},
+			brokerRender: BrokerRenderSnapshot{ProjectDir: dir, StateRoot: stateRoot, Insecure: true, ClientURL: depCfg.Broker.ClientURL},
 		}, nil
 	}
 
@@ -194,7 +205,7 @@ func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
 		return nil, fmt.Errorf("%s: %w", authPath, err)
 	}
 
-	return resolveWithBinding(dir, depCfg, binding, scope, now)
+	return resolveWithBindingAtStateRoot(dir, stateRoot, depCfg, binding, scope, now)
 }
 
 // resolveWithBinding performs Load's common binding and trust checks, taking
@@ -202,25 +213,33 @@ func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
 // is the seam `qunerve auth config` uses to check a
 // candidate binding without it ever having been written to disk.
 func resolveWithBinding(dir string, depCfg DeploymentConfig, binding Binding, scope Scope, now time.Time) (*Resolved, error) {
+	stateRoot, err := ResolveStateRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	return resolveWithBindingAtStateRoot(dir, stateRoot, depCfg, binding, scope, now)
+}
+
+func resolveWithBindingAtStateRoot(dir, stateRoot string, depCfg DeploymentConfig, binding Binding, scope Scope, now time.Time) (*Resolved, error) {
 	// Step 2: resolve root, relative to the project directory — never the
 	// caller's working directory.
 	root, err := resolveRoot(dir, binding.Root)
 	if err != nil {
 		return nil, err
 	}
-	dep := layout.NewDeployment(root)
+	dep := layout.NewBundle(root)
 
-	// Step 3: deployment.yaml — domain identity and the policy snapshot —
+	// Step 3: bundle.yaml — domain identity and the policy snapshot —
 	// plus the broker posture cross-checks.
-	var snapshot deploymentYAMLDocument
-	if err := decodeStrict(dep.DeploymentYAML(), &snapshot); err != nil {
-		return nil, fmt.Errorf("%s: %w", dep.DeploymentYAML(), err)
+	var snapshot bundleYAMLDocument
+	if err := decodeStrict(dep.BundleYAML(), &snapshot); err != nil {
+		return nil, fmt.Errorf("%s: %w", dep.BundleYAML(), err)
 	}
 	if snapshot.Version != schemaVersion {
-		return nil, fmt.Errorf("%s: version %d is not supported (expected %d)", dep.DeploymentYAML(), snapshot.Version, schemaVersion)
+		return nil, fmt.Errorf("%s: version %d is not supported (expected %d)", dep.BundleYAML(), snapshot.Version, schemaVersion)
 	}
 	if snapshot.Domain != binding.Domain {
-		return nil, fmt.Errorf("%s: domain %q does not match the binding's %q", dep.DeploymentYAML(), snapshot.Domain, binding.Domain)
+		return nil, fmt.Errorf("%s: domain %q does not match the binding's %q", dep.BundleYAML(), snapshot.Domain, binding.Domain)
 	}
 	policy := snapshot.TLS.decode()
 
@@ -258,6 +277,7 @@ func resolveWithBinding(dir string, depCfg DeploymentConfig, binding Binding, sc
 		BrokerPosture: posture,
 		brokerRender: BrokerRenderSnapshot{
 			ProjectDir:         dir,
+			StateRoot:          stateRoot,
 			Insecure:           false,
 			Root:               root,
 			SystemAccount:      posture.SystemAccount,
@@ -270,7 +290,8 @@ func resolveWithBinding(dir string, depCfg DeploymentConfig, binding Binding, sc
 	// Step 6: only what scope asks for.
 	switch scope.Kind {
 	case KindBroker:
-		// Nothing further here — see the KindBroker doc comment.
+		// Broker scope needs only the common project checks. It does not
+		// resolve a badge or open broker private material.
 	case KindSidecar:
 		b, err := resolveSidecarBadge(dir, dep, scope.Name, policy, anchors, now)
 		if err != nil {
@@ -318,7 +339,7 @@ func fileExists(path string) (bool, error) {
 // resolveRoot resolves the binding's root relative to the project
 // directory — never the caller's working directory — and confirms it is a
 // readable directory with no authority/ entry: a binding pointed at a
-// domain root instead of its deployment/ subtree would have exactly this,
+// domain root instead of its bundle/ subtree would have exactly this,
 // and it is caught here rather than after resolving artifacts through it.
 // os.Stat already follows a symlinked root to its target, so a mounted
 // secret delivered as a symlink needs no special handling.
@@ -351,7 +372,7 @@ func resolveRoot(projectDir, root string) (string, error) {
 	}
 	if authorityExists {
 		return "", fmt.Errorf("auth.yaml: root %s contains an authority/ entry — "+
-			"it must point at a domain's deployment/ subtree, not the domain root itself", root)
+			"it must point at a domain's bundle/ subtree, not the domain root itself", root)
 	}
 	return resolved, nil
 }

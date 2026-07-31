@@ -11,18 +11,18 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// ResolveAuthArg accepts either an auth-domain root or a delivered
-// deployment root. authArg is resolved to an absolute path
+// ResolveAuthArg accepts either an auth-domain root or a delivered bundle
+// root. authArg is resolved to an absolute path
 // against invocationDir — never the project directory, which may differ —
 // and then told apart by two mutually exclusive markers: a path containing
-// config.yaml is an auth domain's root and is descended into its
-// deployment/ subtree; a path containing deployment.yaml is a deployment
+// authority.yaml is an auth domain's root and is descended into its
+// bundle/ subtree; a path containing bundle.yaml is a bundle
 // root and is used directly. A path with both, or neither, no longer says
 // on its own which kind of directory it is, and is rejected.
 //
 // argWasAbsolute reports whether authArg was already absolute, which
 // RebaseRoot needs to decide how the resolved root is stored.
-func ResolveAuthArg(invocationDir, authArg string) (deploymentRoot string, argWasAbsolute bool, err error) {
+func ResolveAuthArg(invocationDir, authArg string) (bundleRoot string, argWasAbsolute bool, err error) {
 	if authArg == "" {
 		return "", false, errors.New("an auth argument is required")
 	}
@@ -36,34 +36,34 @@ func ResolveAuthArg(invocationDir, authArg string) (deploymentRoot string, argWa
 		return "", false, fmt.Errorf("auth argument %s: %w", authArg, err)
 	}
 
-	hasConfigYAML, err := fileExists(filepath.Join(abs, "config.yaml"))
+	hasAuthorityYAML, err := fileExists(filepath.Join(abs, "authority.yaml"))
 	if err != nil {
 		return "", false, err
 	}
-	hasDeploymentYAML, err := fileExists(filepath.Join(abs, "deployment.yaml"))
+	hasBundleYAML, err := fileExists(filepath.Join(abs, "bundle.yaml"))
 	if err != nil {
 		return "", false, err
 	}
 	switch {
-	case hasConfigYAML && hasDeploymentYAML:
-		return "", false, fmt.Errorf("auth argument %s contains both config.yaml and deployment.yaml; "+
-			"an auth domain root and a deployment root can never be the same directory", authArg)
-	case hasConfigYAML:
-		deploymentRoot = filepath.Join(abs, "deployment")
-	case hasDeploymentYAML:
-		deploymentRoot = abs
+	case hasAuthorityYAML && hasBundleYAML:
+		return "", false, fmt.Errorf("auth argument %s contains both authority.yaml and bundle.yaml; "+
+			"an auth domain root and a bundle root can never be the same directory", authArg)
+	case hasAuthorityYAML:
+		bundleRoot = filepath.Join(abs, "bundle")
+	case hasBundleYAML:
+		bundleRoot = abs
 	default:
-		return "", false, fmt.Errorf("auth argument %s contains neither config.yaml (an auth domain root) "+
-			"nor deployment.yaml (a deployment root)", authArg)
+		return "", false, fmt.Errorf("auth argument %s contains neither authority.yaml (an auth domain root) "+
+			"nor bundle.yaml (a bundle root)", authArg)
 	}
 
-	if err := validateDeploymentRoot(deploymentRoot); err != nil {
+	if err := validateBundleRoot(bundleRoot); err != nil {
 		return "", false, fmt.Errorf("auth argument %s: %w", authArg, err)
 	}
-	return deploymentRoot, argWasAbsolute, nil
+	return bundleRoot, argWasAbsolute, nil
 }
 
-// validateDeploymentRoot checks the complete delivered auth layout before
+// validateBundleRoot checks the complete delivered auth layout before
 // anything is written and is shared by project creation and auth configuration through ResolveAuthArg.
 // It has two halves. The first is structural: every required artifact is
 // present. BrokerScope resolution deliberately
@@ -76,29 +76,29 @@ func ResolveAuthArg(invocationDir, authArg string) (deploymentRoot string, argWa
 // is refused here instead. The second half is the same cross-signed
 // verification Load performs for BrokerScope; both project creation and auth configuration
 // run it as the final proof that the project they produce starts.
-func validateDeploymentRoot(deploymentRoot string) error {
-	var snapshot deploymentYAMLDocument
-	path := filepath.Join(deploymentRoot, "deployment.yaml")
+func validateBundleRoot(bundleRoot string) error {
+	var snapshot bundleYAMLDocument
+	path := filepath.Join(bundleRoot, "bundle.yaml")
 	if err := decodeStrict(path, &snapshot); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if snapshot.Version != schemaVersion {
 		return fmt.Errorf("%s: version %d is not supported (expected %d)", path, snapshot.Version, schemaVersion)
 	}
-	return validateDeploymentLayout(deploymentRoot, snapshot.TLS.decode())
+	return validateBundleLayout(bundleRoot, snapshot.TLS.decode())
 }
 
-// validateDeploymentLayout is the structural half of validateDeploymentRoot:
-// a presence sweep of every artifact in the delivered deployment tree, given
+// validateBundleLayout is the structural half of validateBundleRoot:
+// a presence sweep of every artifact in the delivered bundle tree, given
 // the TLS issuance policy already decoded from
-// deployment.yaml. Content, signatures, and certificate chains are Load's
+// bundle.yaml. Content, signatures, and certificate chains are Load's
 // job, run separately — but *type* is checked here: a required artifact
 // must be a regular file (or, for the badge directories, a real
 // directory), not a directory or symlink standing in for one. A directory
 // named server-key.pem or bootstrap.creds would otherwise satisfy a bare
 // existence check while holding nothing usable.
-func validateDeploymentLayout(deploymentRoot string, policy tlsPolicy) error {
-	dep := layout.NewDeployment(deploymentRoot)
+func validateBundleLayout(bundleRoot string, policy tlsPolicy) error {
+	dep := layout.NewBundle(bundleRoot)
 
 	requiredFiles := []string{
 		dep.TrustCA(),
@@ -177,7 +177,7 @@ func regularDirExists(path string) (bool, error) {
 // created with. This duplicates internal/auth/workspace's own
 // findDeploymentAccount and decodeAccountAt rather than importing them:
 // workspace holds the authority and is closed to this package.
-func validateAccountJWTs(dep layout.Deployment) error {
+func validateAccountJWTs(dep layout.Bundle) error {
 	operatorPath := dep.BrokerOperatorJWT()
 	operatorJWT, err := os.ReadFile(operatorPath)
 	if err != nil {
@@ -252,7 +252,7 @@ func accountJWTName(filename string) (string, bool) {
 // that this deployment's operator issued it — the same two checks
 // verifyBrokerPosture already runs for the system account specifically,
 // generalized here to whichever account is being read.
-func decodeVerifiedAccountJWT(dep layout.Deployment, publicKey, operatorSubject string) (*jwt.AccountClaims, error) {
+func decodeVerifiedAccountJWT(dep layout.Bundle, publicKey, operatorSubject string) (*jwt.AccountClaims, error) {
 	path, err := dep.BrokerAccountJWT(publicKey)
 	if err != nil {
 		return nil, err
@@ -282,17 +282,17 @@ func decodeVerifiedAccountJWT(dep layout.Deployment, publicKey, operatorSubject 
 // the directory it happened to be written in.
 //
 // An absolute auth argument is stored absolute: the caller named an
-// exact location — typically a mounted deployment/ tree in production —
+// exact location — typically a mounted bundle/ tree in production —
 // and that intent is kept rather than rewritten. A relative one is rebased
 // onto projectDir, so the stored path still resolves after the project is
 // moved or reached from a different working directory.
-func RebaseRoot(projectDir, deploymentRoot string, argWasAbsolute bool) (string, error) {
+func RebaseRoot(projectDir, bundleRoot string, argWasAbsolute bool) (string, error) {
 	if argWasAbsolute {
-		return deploymentRoot, nil
+		return bundleRoot, nil
 	}
-	rel, err := filepath.Rel(projectDir, deploymentRoot)
+	rel, err := filepath.Rel(projectDir, bundleRoot)
 	if err != nil {
-		return "", fmt.Errorf("rebase %s onto %s: %w", deploymentRoot, projectDir, err)
+		return "", fmt.Errorf("rebase %s onto %s: %w", bundleRoot, projectDir, err)
 	}
 	return rel, nil
 }

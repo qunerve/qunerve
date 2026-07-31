@@ -42,7 +42,7 @@ type StatusReport struct {
 // resolving each declared sidecar and each unused badge independently so
 // one failure never hides another — the property that makes `qunerve
 // status` useful precisely when something is wrong.
-func buildStatusReport(projectDir string, dep layout.Deployment, policy tlsPolicy, anchors Anchors, now time.Time) *StatusReport {
+func buildStatusReport(projectDir string, dep layout.Bundle, policy tlsPolicy, anchors Anchors, now time.Time) *StatusReport {
 	report := &StatusReport{}
 	declared := map[string]bool{}
 
@@ -77,7 +77,7 @@ func buildStatusReport(projectDir string, dep layout.Deployment, policy tlsPolic
 // it is unused and never deleted — but every badge is resolved, not merely
 // named, so a corrupted or foreign
 // one sitting unused is reported rather than silently passed over.
-func resolveUnmatchedBadges(dep layout.Deployment, kind layout.Kind, declared map[string]bool, policy tlsPolicy, anchors Anchors, now time.Time) []BadgeStatus {
+func resolveUnmatchedBadges(dep layout.Bundle, kind layout.Kind, declared map[string]bool, policy tlsPolicy, anchors Anchors, now time.Time) []BadgeStatus {
 	dir, err := dep.BadgeKindDir(kind)
 	if err != nil {
 		return nil

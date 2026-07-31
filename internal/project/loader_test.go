@@ -252,7 +252,7 @@ func TestRootIsAbsoluteEvenWhenProjectDirIsRelative(t *testing.T) {
 
 // --- portability -------------------------------------------------------------
 
-// A deployment/ tree relocated to a different absolute path must load
+// A bundle/ tree relocated to a different absolute path must load
 // unchanged: nothing under it contains a path, so moving it costs nothing.
 func TestRelocatedDeploymentTreeLoadsUnchanged(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
@@ -265,7 +265,7 @@ func TestRelocatedDeploymentTreeLoadsUnchanged(t *testing.T) {
 		"version: 1\ndomain: example-security\nroot: "+moved+"\n")
 
 	if _, err := Load(f.dir, BrokerScope(), time.Now()); err != nil {
-		t.Fatalf("Load after relocating deployment/: %v", err)
+		t.Fatalf("Load after relocating bundle/: %v", err)
 	}
 }
 

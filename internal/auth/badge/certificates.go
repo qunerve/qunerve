@@ -14,7 +14,7 @@ import (
 var ErrCertificate = errors.New("badge certificate is not usable")
 
 // Anchors are the trust roots a badge's embedded certificates are checked
-// against. They are resolved separately, from the deployment tree — never
+// against. They are resolved separately, from the bundle tree — never
 // from the badge, which would let a badge attest to its own certificates.
 type Anchors struct {
 	// BrokerCA verifies client certificates.

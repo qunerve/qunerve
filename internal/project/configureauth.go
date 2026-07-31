@@ -51,6 +51,12 @@ type ConfigureAuthOptions struct {
 // wrong, and rerunning ConfigureAuth with the same argument completes the
 // remaining write, since the first is now a no-op.
 func ConfigureAuth(opts ConfigureAuthOptions) error {
+	absProjectDir, err := filepath.Abs(opts.ProjectDir)
+	if err != nil {
+		return fmt.Errorf("make project directory absolute: %w", err)
+	}
+	opts.ProjectDir = absProjectDir
+
 	cfg, err := loadDeploymentConfig(opts.ProjectDir)
 	if err != nil {
 		return err
@@ -64,8 +70,8 @@ func ConfigureAuth(opts ConfigureAuthOptions) error {
 	if err != nil {
 		return err
 	}
-	var snapshot deploymentYAMLDocument
-	if err := decodeStrict(filepath.Join(root, "deployment.yaml"), &snapshot); err != nil {
+	var snapshot bundleYAMLDocument
+	if err := decodeStrict(filepath.Join(root, "bundle.yaml"), &snapshot); err != nil {
 		return err
 	}
 	binding := Binding{Version: schemaVersion, Domain: snapshot.Domain, Root: rootValue}

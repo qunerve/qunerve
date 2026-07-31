@@ -14,11 +14,11 @@ import (
 )
 
 // ErrBadgeExists reports that the named identity already has a badge.
-// security badge new never overwrites; security badge reissue is the only
+// `qunerve auth badge new` never overwrites; `qunerve auth badge reissue` is the only
 // command that replaces one.
 var ErrBadgeExists = errors.New("badge already exists")
 
-// ErrBadgeNotFound reports that security badge reissue was asked to replace
+// ErrBadgeNotFound reports that `qunerve auth badge reissue` was asked to replace
 // a badge that was never created.
 var ErrBadgeNotFound = errors.New("badge does not exist")
 
@@ -55,7 +55,7 @@ func IssueBadges(dom *Domain, kind layout.Kind, names []string) (issued []string
 // therefore never observably absent: every reader sees either the previous
 // badge or the new one, never neither, however the process is interrupted.
 func ReissueBadge(dom *Domain, kind layout.Kind, name string) error {
-	path, err := dom.paths.Deployment().Badge(kind, name)
+	path, err := dom.paths.Bundle().Badge(kind, name)
 	if err != nil {
 		return err
 	}
@@ -75,12 +75,12 @@ func ReissueBadge(dom *Domain, kind layout.Kind, name string) error {
 
 // issueOneBadge mints a fresh identity for name and writes its badge.
 //
-// When replace is false the target must not exist (security badge new).
+// When replace is false the target must not exist (`qunerve auth badge new`).
 // When replace is true, the new badge is staged beside the old one under a
 // temporary name, fsynced, and atomically renamed over it — the old badge is
 // preserved on disk for the entire time the new one is being written.
 func issueOneBadge(dom *Domain, auth *identity.Authority, kind layout.Kind, name string, replace bool) error {
-	dep := dom.paths.Deployment()
+	dep := dom.paths.Bundle()
 	path, err := dep.Badge(kind, name)
 	if err != nil {
 		return err

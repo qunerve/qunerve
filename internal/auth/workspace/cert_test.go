@@ -13,7 +13,7 @@ import (
 
 func TestReissueCertificateReplacesOnlyTheKeypair(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	before := readKeypair(t, dep.BrokerKeypair())
 	otherFiles := map[string][]byte{
@@ -63,7 +63,7 @@ func TestCertificateSwapSurvivesInterruptionAtEveryStep(t *testing.T) {
 	} {
 		t.Run(step, func(t *testing.T) {
 			dom := openDomain(t, DefaultPolicy())
-			dep := dom.Paths().Deployment()
+			dep := dom.Paths().Bundle()
 
 			auth, err := loadCertAuthority(dom)
 			if err != nil {
@@ -82,7 +82,7 @@ func TestCertificateSwapSurvivesInterruptionAtEveryStep(t *testing.T) {
 			if err != nil {
 				t.Fatalf("OpenForWriting after interruption: %v", err)
 			}
-			pair := readKeypair(t, recovered.Paths().Deployment().BrokerKeypair())
+			pair := readKeypair(t, recovered.Paths().Bundle().BrokerKeypair())
 			if _, err := tls.X509KeyPair(pair.cert, pair.key); err != nil {
 				t.Fatalf("recovered keypair does not form a valid pair: %v", err)
 			}
@@ -96,12 +96,12 @@ func TestCertificateSwapSurvivesInterruptionAtEveryStep(t *testing.T) {
 	}
 }
 
-// security status must never perform recovery itself — that is a write, and
+// auth status must never perform recovery itself because recovery writes data, and
 // status's whole value is being safe to run against a domain a writing
 // command would refuse to touch.
 func TestStatusNeverPerformsRecovery(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	// Simulate the interruption between the two renames: keypair/ absent,
 	// keypair.previous/ holding the last intact pair.
@@ -157,7 +157,7 @@ func mustRead(t *testing.T, path string) []byte {
 // simulateInterruptedSwap drives the tree into the on-disk state a crash at
 // the named point in swapKeypair would leave, without going through
 // swapKeypair itself — so the test observes recovery, not the happy path.
-func simulateInterruptedSwap(t *testing.T, dep layout.Deployment, certPEM, keyPEM []byte, step string) {
+func simulateInterruptedSwap(t *testing.T, dep layout.Bundle, certPEM, keyPEM []byte, step string) {
 	t.Helper()
 	staged := dep.BrokerKeypairStaged()
 	live := dep.BrokerKeypair()
@@ -202,7 +202,7 @@ func simulateInterruptedSwap(t *testing.T, dep layout.Deployment, certPEM, keyPE
 // as-is with an actionable error rather than silently made worse.
 func TestRecoveryConservativeRefusesToRestoreAnInvalidPrevious(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	// Corrupt the pair, then move it into keypair.previous/ with keypair/
 	// absent — the exact state recovery must refuse to trust.
@@ -234,7 +234,7 @@ func TestRecoveryConservativeRefusesToRestoreAnInvalidPrevious(t *testing.T) {
 // same refusal.
 func TestRecoveryRestoresValidPreviousWhenLiveIsInvalid(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	goodCert := mustRead(t, dep.BrokerKeypair().Cert())
 	goodKey := mustRead(t, dep.BrokerKeypair().Key())
@@ -271,7 +271,7 @@ func TestRecoveryRestoresValidPreviousWhenLiveIsInvalid(t *testing.T) {
 // the one command that can actually help.
 func TestRecoveryConservativeRefusesWhenNeitherCandidateIsValid(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	corruptKeypair(t, dep.BrokerKeypair())
 	if err := mkdirAll(dep.BrokerKeypairPrevious().Dir()); err != nil {
@@ -297,11 +297,11 @@ func TestRecoveryConservativeRefusesWhenNeitherCandidateIsValid(t *testing.T) {
 // The deliberate repair path: ReissueCertificate must succeed even when
 // neither keypair/ nor keypair.previous/ verifies, and it must leave the
 // domain with exactly one valid live keypair and no leftovers — this is what
-// makes `security cert reissue` an actual way out of the state every other
+// makes certificate reissue an actual way out of the state every other
 // writing command refuses to touch.
 func TestReissueCertificateRepairsWhenNeitherCandidateIsValid(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	corruptKeypair(t, dep.BrokerKeypair())
 	if err := mkdirAll(dep.BrokerKeypairPrevious().Dir()); err != nil {
@@ -345,7 +345,7 @@ func TestReissueCertificateRepairsWhenNeitherCandidateIsValid(t *testing.T) {
 // rather than merely leaving the restored one in place.
 func TestReissueCertificateRepairsWhenPreviousIsValid(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	if err := mkdirAll(dep.BrokerKeypairPrevious().Dir()); err != nil {
 		t.Fatal(err)
@@ -377,7 +377,7 @@ func TestReissueCertificateRepairsWhenPreviousIsValid(t *testing.T) {
 // folded silently into "does not exist".
 func TestRecoverySurfacesStatErrorsOtherThanNotExist(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	parent := dep.BrokerDir()
 	if err := os.Chmod(parent, 0o000); err != nil {
@@ -396,7 +396,7 @@ func TestRecoverySurfacesStatErrorsOtherThanNotExist(t *testing.T) {
 // verification, regardless of where it came from.
 func TestSwapKeypairRefusesToPromoteAnInvalidPair(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 	before := readKeypair(t, dep.BrokerKeypair())
 
 	err := swapKeypair(dep, []byte("not a certificate"), []byte("not a key"))
@@ -418,7 +418,7 @@ func TestSwapKeypairRefusesToPromoteAnInvalidPair(t *testing.T) {
 func TestVerifyServerKeypairRejectsForeignCA(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
 	other := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 
 	otherAuth, err := loadCertAuthority(other)
 	if err != nil {
@@ -469,17 +469,17 @@ func copyFile(t *testing.T, src, dst string) {
 	}
 }
 
-// security status must detect a certificate/key mismatch, reading
+// auth status must detect a certificate/key mismatch, reading
 // server-key.pem only to compare it — never printing it, never repairing it.
 func TestStatusReportsKeypairMismatchWithoutRepairing(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 	before := readKeypair(t, dep.BrokerKeypair())
 
 	// Swap only the key for an unrelated one, leaving the certificate as-is
 	// — a mismatch, not a wholesale corruption.
 	other := openDomain(t, DefaultPolicy())
-	overwrite(t, dep.BrokerKeypair().Key(), other.Paths().Deployment().BrokerKeypair().Key())
+	overwrite(t, dep.BrokerKeypair().Key(), other.Paths().Bundle().BrokerKeypair().Key())
 
 	report, err := Diagnose(dom.Paths().Root())
 	if err != nil {
@@ -495,7 +495,7 @@ func TestStatusReportsKeypairMismatchWithoutRepairing(t *testing.T) {
 	}
 	// The key was intentionally changed by the test setup above; Diagnose
 	// itself must not have changed it further.
-	stillOthers := readKeypair(t, other.Paths().Deployment().BrokerKeypair())
+	stillOthers := readKeypair(t, other.Paths().Bundle().BrokerKeypair())
 	if !bytes.Equal(after.key, stillOthers.key) {
 		t.Error("Diagnose modified the key it was only supposed to compare")
 	}
@@ -507,7 +507,7 @@ func TestStatusReportsKeypairMismatchWithoutRepairing(t *testing.T) {
 // corruptBothCandidates puts the domain in the one state where repair mode's
 // deferred-destruction path is reachable at all: both keypair/ and
 // keypair.previous/ present and invalid.
-func corruptBothCandidates(t *testing.T, dep layout.Deployment) {
+func corruptBothCandidates(t *testing.T, dep layout.Bundle) {
 	t.Helper()
 	corruptKeypair(t, dep.BrokerKeypair())
 	if err := mkdirAll(dep.BrokerKeypairPrevious().Dir()); err != nil {
@@ -522,7 +522,7 @@ func corruptBothCandidates(t *testing.T, dep layout.Deployment) {
 // replacement has already passed this exact check.
 func TestSwapKeypairFailingVerificationLeavesExistingMaterialUntouched(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 	corruptBothCandidates(t, dep)
 
 	beforeLive := mustRead(t, dep.BrokerKeypair().Cert())
@@ -563,7 +563,7 @@ func TestSwapKeypairFailingVerificationLeavesExistingMaterialUntouched(t *testin
 // verifyServerKeypair, and the ordering guarantee must hold there too.
 func TestSwapKeypairFailingDuringStageLeavesExistingMaterialUntouched(t *testing.T) {
 	dom := openDomain(t, DefaultPolicy())
-	dep := dom.Paths().Deployment()
+	dep := dom.Paths().Bundle()
 	corruptBothCandidates(t, dep)
 
 	beforeLive := mustRead(t, dep.BrokerKeypair().Cert())

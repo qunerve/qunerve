@@ -15,7 +15,7 @@ import (
 )
 
 // projectFixture is a real domain (created through the production
-// workspace package, exactly as `security new` would) plus a
+// workspace package, exactly as `qunerve auth new` would) plus a
 // hand-assembled project bound to it — mirroring internal/project's own
 // fixture, duplicated here rather than exported from it: building
 // fixtures through the production workspace package in a _test.go file
@@ -36,7 +36,7 @@ func newProjectFixture(t *testing.T, policy workspace.Policy) projectFixture {
 	}
 
 	projectDir := t.TempDir()
-	depRoot := filepath.Join(domainRoot, "deployment")
+	depRoot := filepath.Join(domainRoot, "bundle")
 	writeProjectFiles(t, projectDir, depRoot, "example-security", project.AuthRequired, "tls://127.0.0.1:4222")
 
 	return projectFixture{dir: projectDir, domain: domainRoot}
@@ -239,7 +239,7 @@ func TestRenderEffectiveConfigAllowsUserKeysThatAreNotForbidden(t *testing.T) {
 func TestRenderEffectiveConfigNeverOpensServerKeyPEM(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
 	writeBrokerConf(t, f.dir, "host: 127.0.0.1\nport: 4222\n")
-	keyPath := filepath.Join(f.domain, "deployment", "broker", "keypair", "server-key.pem")
+	keyPath := filepath.Join(f.domain, "bundle", "broker", "keypair", "server-key.pem")
 	if err := os.Chmod(keyPath, 0o000); err != nil {
 		t.Skipf("cannot restrict permissions on this platform: %v", err)
 	}

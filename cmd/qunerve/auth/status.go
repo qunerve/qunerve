@@ -37,12 +37,12 @@ func printReport(r *workspace.Report) {
 	fmt.Printf("domain: %s\n\n", r.Name)
 
 	if r.PolicyMismatch {
-		fmt.Println("! TLS issuance policy mismatch — config.yaml no longer matches the issued snapshot")
+		fmt.Println("! TLS issuance policy mismatch — authority.yaml no longer matches the issued snapshot")
 		fmt.Printf("    declared: client_auth_required=%t peering_identities=%t\n",
 			r.DeclaredPolicy.ClientAuthRequired, r.DeclaredPolicy.PeeringIdentities)
 		fmt.Printf("    issued:   client_auth_required=%t peering_identities=%t\n",
 			r.SnapshotPolicy.ClientAuthRequired, r.SnapshotPolicy.PeeringIdentities)
-		fmt.Println("    This is not repaired automatically; restore config.yaml or create a new domain.")
+		fmt.Println("    This is not repaired automatically; restore authority.yaml or create a new domain.")
 		fmt.Println()
 	} else {
 		fmt.Printf("policy: client_auth_required=%t peering_identities=%t\n\n",

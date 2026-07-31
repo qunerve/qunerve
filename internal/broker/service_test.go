@@ -35,7 +35,7 @@ func freePort(t *testing.T) int {
 // break this the same way it would break the real path.
 func brokerKeypairPaths(t *testing.T, f projectFixture) (cert, key string) {
 	t.Helper()
-	kp := layout.NewDeployment(filepath.Join(f.domain, "deployment")).BrokerKeypair()
+	kp := layout.NewBundle(filepath.Join(f.domain, "bundle")).BrokerKeypair()
 	return kp.Cert(), kp.Key()
 }
 

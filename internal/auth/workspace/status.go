@@ -16,7 +16,7 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// BadgeStatus is what security status reports about one issued badge: enough
+// BadgeStatus is what auth status reports about one issued badge: enough
 // to diagnose it, and nothing that could be used to act as it. It never
 // carries credentials, key material, or any other badge content — only the
 // claims a verified badge exposes through Kind/Name/NotAfter, plus whether it
@@ -40,15 +40,15 @@ type BadgeStatus struct {
 type Report struct {
 	Name string
 
-	// PolicyMismatch is true when config.yaml's tls block no longer
-	// matches the snapshot the deployment subtree was issued under. Open
+	// PolicyMismatch is true when authority.yaml's tls block no longer
+	// matches the snapshot the bundle subtree was issued under. Open
 	// refuses outright on this; Diagnose reports it because diagnosing it is
 	// exactly what status is for.
 	PolicyMismatch bool
 	DeclaredPolicy Policy
 	SnapshotPolicy Policy
 
-	// SAN drift, in both directions: names config.yaml declares that the
+	// SAN drift, in both directions: names authority.yaml declares that the
 	// issued certificate does not cover, and names the certificate covers
 	// that are no longer declared.
 	DeclaredSANs []string
@@ -89,7 +89,7 @@ func Diagnose(dir string) (*Report, error) {
 	}
 	declared, issued := sec.TLS.decode(), snapshot.TLS.decode()
 
-	dep := paths.Deployment()
+	dep := paths.Bundle()
 	r := &Report{
 		Name:           sec.Name,
 		PolicyMismatch: declared != issued,
@@ -113,7 +113,7 @@ func Diagnose(dir string) (*Report, error) {
 	return r, nil
 }
 
-func readVerifier(dep layout.Deployment) (ed25519.PublicKey, error) {
+func readVerifier(dep layout.Bundle) (ed25519.PublicKey, error) {
 	data, err := os.ReadFile(dep.TrustBadgeSigningPub())
 	if err != nil {
 		return nil, err
@@ -124,7 +124,7 @@ func readVerifier(dep layout.Deployment) (ed25519.PublicKey, error) {
 // diagnoseBadges lists every badge under kind's directory and reports what
 // can be learned about each without exposing it: whether it verifies,
 // whether it is expired, and its claimed kind and name.
-func diagnoseBadges(dep layout.Deployment, kind layout.Kind, verifier ed25519.PublicKey, verifierErr error) []BadgeStatus {
+func diagnoseBadges(dep layout.Bundle, kind layout.Kind, verifier ed25519.PublicKey, verifierErr error) []BadgeStatus {
 	dir, err := dep.BadgeKindDir(kind)
 	if err != nil {
 		return nil
@@ -151,7 +151,7 @@ func diagnoseBadges(dep layout.Deployment, kind layout.Kind, verifier ed25519.Pu
 // why it did not verify. It never touches Credentials, and Token's claims are
 // unreachable before Verify succeeds, so there is no path here that could
 // leak one.
-func diagnoseOneBadge(dep layout.Deployment, kind layout.Kind, name string, verifier ed25519.PublicKey, verifierErr error) BadgeStatus {
+func diagnoseOneBadge(dep layout.Bundle, kind layout.Kind, name string, verifier ed25519.PublicKey, verifierErr error) BadgeStatus {
 	if verifierErr != nil {
 		return BadgeStatus{Kind: kind, Name: name, Problem: "badge verifier is unavailable"}
 	}
@@ -183,7 +183,7 @@ func diagnoseOneBadge(dep layout.Deployment, kind layout.Kind, name string, veri
 	return BadgeStatus{Kind: kind, Name: name, NotAfter: b.NotAfter()}
 }
 
-func diagnoseCertificate(r *Report, dep layout.Deployment) {
+func diagnoseCertificate(r *Report, dep layout.Bundle) {
 	data, err := os.ReadFile(dep.BrokerKeypair().Cert())
 	if err != nil {
 		r.CertificateProblem = "broker certificate is unreadable"
@@ -230,7 +230,7 @@ func diagnoseCertificate(r *Report, dep layout.Deployment) {
 // server-cert.pem. This is the production verification assigned to security
 // status: it reports a mismatch, and reports it as a boolean, never as the
 // key bytes that revealed it.
-func diagnoseKeypairMatch(r *Report, dep layout.Deployment) {
+func diagnoseKeypairMatch(r *Report, dep layout.Bundle) {
 	certPEM, err := os.ReadFile(dep.BrokerKeypair().Cert())
 	if err != nil {
 		return // already reported by diagnoseCertificate
@@ -245,7 +245,7 @@ func diagnoseKeypairMatch(r *Report, dep layout.Deployment) {
 	}
 }
 
-func diagnoseKeypairLeftovers(r *Report, dep layout.Deployment) {
+func diagnoseKeypairLeftovers(r *Report, dep layout.Bundle) {
 	if _, err := os.Stat(dep.BrokerKeypairPrevious().Dir()); err == nil {
 		r.KeypairPreviousPresent = true
 	}

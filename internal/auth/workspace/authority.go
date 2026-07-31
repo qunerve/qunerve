@@ -14,17 +14,17 @@ import (
 
 // ErrAuthorityMismatch reports that material under authority/ does not
 // correspond to the domain it was loaded for: a CA that doesn't match the
-// copy published under deployment/trust/, an account seed for the wrong
+// copy published under bundle/trust/, an account seed for the wrong
 // account, or a badge-signing key that doesn't match its own published
 // verifier.
 //
 // Every one of these means authority/ was edited, restored from a different
-// domain's backup, or otherwise no longer holds what deployment/ was issued
+// domain's backup, or otherwise no longer holds what bundle/ was issued
 // from. A correctly signed artifact built from swapped-in material would
 // still verify — the signature only proves internal consistency, not that
 // the key came from this domain — so this check is what catches it before
 // anything is issued.
-var ErrAuthorityMismatch = errors.New("security domain authority material does not match this domain")
+var ErrAuthorityMismatch = errors.New("auth domain authority material does not match this domain")
 
 // loadIssuingAuthority loads exactly the key material badge issuance needs —
 // both CAs, the account signer, and the badge-signing key — and binds each
@@ -36,7 +36,7 @@ var ErrAuthorityMismatch = errors.New("security domain authority material does n
 // accidentally come to depend on it later.
 func loadIssuingAuthority(dom *Domain) (*identity.Authority, error) {
 	auth := dom.paths.Authority()
-	dep := dom.paths.Deployment()
+	dep := dom.paths.Bundle()
 
 	brokerCA, err := loadBoundCA(auth.CACert(), auth.CAKey(), dep.TrustCA())
 	if err != nil {
@@ -67,11 +67,11 @@ func loadIssuingAuthority(dom *Domain) (*identity.Authority, error) {
 }
 
 // loadCertAuthority loads only the broker CA — what reissuing the broker's
-// server certificate needs — bound to the trust anchor deployment/ publishes
+// server certificate needs — bound to the trust anchor bundle/ publishes
 // for it. The account seed, the peering CA, the badge-signing key, and
 // operator.seed are all left untouched.
 func loadCertAuthority(dom *Domain) (*identity.Authority, error) {
-	brokerCA, err := loadBoundCA(dom.paths.Authority().CACert(), dom.paths.Authority().CAKey(), dom.paths.Deployment().TrustCA())
+	brokerCA, err := loadBoundCA(dom.paths.Authority().CACert(), dom.paths.Authority().CAKey(), dom.paths.Bundle().TrustCA())
 	if err != nil {
 		return nil, err
 	}
@@ -107,9 +107,9 @@ func loadCA(certPath, keyPath string) (*natspki.CA, error) {
 }
 
 // loadBoundCA loads a CA and confirms its certificate is byte-identical to
-// the copy deployment/trust/ publishes for it.
+// the copy bundle/trust/ publishes for it.
 //
-// The two are written together by security new and never rewritten except in
+// The two are written together when an auth domain is created and never rewritten except in
 // step with each other, so any difference means authority/ holds a
 // certificate — and therefore a key — from somewhere else. A correctly
 // self-signed CA of the attacker's own making would pass loadCA's keypair
@@ -144,7 +144,7 @@ func loadAccountSigner(seedPath string) (*natspki.Trust, error) {
 
 // loadBoundSigningKey loads the badge-signing private key and confirms its
 // public half matches both places the verifier is published: the copy beside
-// the key itself under authority/, and the copy deployment/trust/ hands to
+// the key itself under authority/, and the copy bundle/trust/ hands to
 // every consumer. A signing key that doesn't match its own domain's verifier
 // would sign badges nothing in this domain can verify — or worse, badges
 // that verify against a different domain's published key.

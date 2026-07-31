@@ -37,7 +37,7 @@ func ReissueCertificate(dom *Domain) error {
 	if err != nil {
 		return err
 	}
-	return swapKeypair(dom.paths.Deployment(), certPEM, keyPEM)
+	return swapKeypair(dom.paths.Bundle(), certPEM, keyPEM)
 }
 
 // ErrKeypairInvalid reports that a keypair directory does not hold a
@@ -115,7 +115,7 @@ func verifyServerKeypair(kp layout.Keypair, trustCAPath string) error {
 // holding a certificate and key that disagree — the state between steps 2
 // and 3, where keypair/ is briefly absent, is the only one recoverKeypair
 // needs to handle.
-func swapKeypair(dep layout.Deployment, certPEM, keyPEM []byte) error {
+func swapKeypair(dep layout.Bundle, certPEM, keyPEM []byte) error {
 	staged := dep.BrokerKeypairStaged()
 	live := dep.BrokerKeypair()
 	previous := dep.BrokerKeypairPrevious()
@@ -233,13 +233,13 @@ func renameIfExists(src, dst string) error {
 // than restorative. repair gates exactly that branch.
 //
 // With repair false — the conservative mode every writing command performs
-// via OpenForWriting, including security badge new/reissue — an unrepairable
+// via OpenForWriting, including badge issuance and reissue. An unrepairable
 // state is left untouched and reported with an actionable error, because
 // those commands have no independently-verified replacement of their own to
 // fall back on.
 //
 // With repair true — used only inside swapKeypair, reached solely from
-// security cert reissue — an unrepairable state is not cleared here at all.
+// certificate reissue. An unrepairable state is not cleared here at all.
 // It is left exactly as found: swapKeypair stages, fsyncs, and verifies its
 // own replacement first, and only after that succeeds does it discard what
 // this function declined to touch. Clearing it here, before a verified
@@ -248,7 +248,7 @@ func renameIfExists(src, dst string) error {
 // only ever silences the actionable error below in favor of leaving the
 // state alone for the caller to deal with once it has something better in
 // hand.
-func recoverKeypair(dep layout.Deployment, repair bool) error {
+func recoverKeypair(dep layout.Bundle, repair bool) error {
 	live := dep.BrokerKeypair()
 	previous := dep.BrokerKeypairPrevious()
 	staged := dep.BrokerKeypairStaged()

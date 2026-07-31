@@ -17,7 +17,7 @@ import (
 // assembled from more than one domain, and is refused rather than trusted.
 var ErrTrustMismatch = errors.New("auth material is inconsistent")
 
-// brokerPostureDocument is deployment/broker/broker-auth.yaml: a public
+// brokerPostureDocument is bundle/broker/broker-auth.yaml: a public
 // key and a boolean, and nothing else. It names no path — every artifact
 // location comes from the layout package.
 type brokerPostureDocument struct {
@@ -53,7 +53,7 @@ type BrokerPosture struct {
 // the file asserts about itself.
 // Returns the verified posture so the caller can carry it forward instead
 // of re-decoding the file later.
-func verifyBrokerPosture(dep layout.Deployment, expectedClientAuth bool) (BrokerPosture, error) {
+func verifyBrokerPosture(dep layout.Bundle, expectedClientAuth bool) (BrokerPosture, error) {
 	var posture brokerPostureDocument
 	if err := decodeStrict(dep.BrokerAuthYAML(), &posture); err != nil {
 		return BrokerPosture{}, fmt.Errorf("%s: %w", dep.BrokerAuthYAML(), err)
@@ -138,7 +138,7 @@ func verifyBrokerPosture(dep layout.Deployment, expectedClientAuth bool) (Broker
 // duplicated here rather than imported since workspace holds the
 // authority and is closed to this package, and auth_binding.go's own version
 // returns only an error, not the account's public key this caller needs.
-func findAndVerifyDeploymentAccount(dep layout.Deployment, systemAccount, operatorSubject string) (string, error) {
+func findAndVerifyDeploymentAccount(dep layout.Bundle, systemAccount, operatorSubject string) (string, error) {
 	dir := dep.BrokerAccountsDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -177,7 +177,7 @@ func findAndVerifyDeploymentAccount(dep layout.Deployment, systemAccount, operat
 // when the policy requires client authentication — both a missing one and
 // an unexpected one mean the delivered tree disagrees with the policy it
 // claims to have been issued under.
-func verifyBootstrapKeypairPresence(dep layout.Deployment, clientAuthRequired bool) error {
+func verifyBootstrapKeypairPresence(dep layout.Bundle, clientAuthRequired bool) error {
 	exists, err := dirExists(dep.BootstrapKeypair().Dir())
 	if err != nil {
 		return err

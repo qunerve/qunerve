@@ -98,7 +98,7 @@ func RenderEffectiveConfig(resolved *project.Resolved) ([]byte, error) {
 	// key_file, operator, resolver.dir) is an ordinary string value, not
 	// an include directive, and nats-server's own option processing does
 	// accept those as absolute paths correctly.
-	runDir := NewWorkspace(snap.ProjectDir).RunDir()
+	runDir := NewWorkspaceAt(snap.ProjectDir, snap.StateRoot).RunDir()
 	relConfPath, err := filepath.Rel(runDir, confPath)
 	if err != nil {
 		return nil, fmt.Errorf("relate %s to %s: %w", confPath, runDir, err)
@@ -110,7 +110,7 @@ func RenderEffectiveConfig(resolved *project.Resolved) ([]byte, error) {
 		return []byte(includeLine), nil
 	}
 
-	dep := layout.NewDeployment(snap.Root)
+	dep := layout.NewBundle(snap.Root)
 
 	var fragment bytes.Buffer
 	fragment.WriteString("tls {\n")
@@ -156,7 +156,8 @@ func WriteEffectiveConfig(resolved *project.Resolved) error {
 	if err != nil {
 		return err
 	}
-	ws := NewWorkspace(resolved.BrokerRenderSnapshot().ProjectDir)
+	snap := resolved.BrokerRenderSnapshot()
+	ws := NewWorkspaceAt(snap.ProjectDir, snap.StateRoot)
 	runDir := ws.RunDir()
 	if err := os.MkdirAll(runDir, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", runDir, err)
@@ -189,7 +190,8 @@ func ComputeCurrentConfigDigest(resolved *project.Resolved) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ws := NewWorkspace(resolved.BrokerRenderSnapshot().ProjectDir)
+	snap := resolved.BrokerRenderSnapshot()
+	ws := NewWorkspaceAt(snap.ProjectDir, snap.StateRoot)
 	f, err := os.CreateTemp(ws.RunDir(), ".broker-effective-check-*.conf")
 	if err != nil {
 		return "", fmt.Errorf("create temporary digest-check file: %w", err)

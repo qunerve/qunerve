@@ -93,7 +93,7 @@ func TestLoadIssuingAuthorityRejectsMismatchedPublishedVerifier(t *testing.T) {
 	// Leave authority/badge-signing.pub alone (so it still matches the key)
 	// but corrupt the copy under deployment/trust/ — a divergence between
 	// the two published copies rather than a swap of the key itself.
-	overwrite(t, dom.Paths().Deployment().TrustBadgeSigningPub(), other.Paths().Deployment().TrustBadgeSigningPub())
+	overwrite(t, dom.Paths().Bundle().TrustBadgeSigningPub(), other.Paths().Bundle().TrustBadgeSigningPub())
 
 	_, err := loadIssuingAuthority(dom)
 	if !errors.Is(err, ErrAuthorityMismatch) {

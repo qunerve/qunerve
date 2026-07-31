@@ -9,12 +9,12 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// configOnlyDomain writes a bare config.yaml declaration into a fresh
+// configOnlyDomain writes a bare authority.yaml declaration into a fresh
 // directory, the config-only state CreateFromDeclaration accepts.
 func configOnlyDomain(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "authority.yaml"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -75,14 +75,14 @@ func TestCreateFromDeclarationRefusesAPartialSubtree(t *testing.T) {
 	if err := CreateFromDeclaration(dir); err == nil {
 		t.Fatal("CreateFromDeclaration silently resumed a partially generated domain")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "deployment")); err == nil {
-		t.Error("CreateFromDeclaration generated deployment/ against a refused state")
+	if _, err := os.Stat(filepath.Join(dir, "bundle")); err == nil {
+		t.Error("CreateFromDeclaration generated bundle/ against a refused state")
 	}
 }
 
 func TestCreateFromDeclarationRefusesUnrecognizedContent(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(validConfigOnlyBody), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "authority.yaml"), []byte(validConfigOnlyBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "extra.txt"), []byte("stray"), 0o600); err != nil {

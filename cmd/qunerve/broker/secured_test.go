@@ -16,11 +16,11 @@ import (
 
 // securedBrokerProjectFixture builds a real auth: required project —
 // a real domain via internal/auth/workspace.Create (the same path
-// `security new` itself uses), a project bound to its deployment
+// `qunerve auth new` itself uses), a project bound to its bundle
 // subtree, and a loopback broker.conf on a free port — for real TLS/JWT
 // trust material rather than a stand-in fixture. Note what this does
 // NOT test: it writes auth.yaml directly rather than resolving it
-// through `deployment bind`, so it does not exercise that bind flow
+// through the CLI auth configuration command, so it does not exercise that flow
 // itself, and its project directory is not a separate "clone" of
 // anything — it is built in place, once, pointed at the real deployment
 // subtree workspace.Create produced. Mirrors internal/broker's own
@@ -47,7 +47,7 @@ func securedBrokerProjectFixture(t *testing.T, policy workspace.Policy) (dir str
 	}); err != nil {
 		t.Fatalf("workspace.Create: %v", err)
 	}
-	depRoot = filepath.Join(domainRoot, "deployment")
+	depRoot = filepath.Join(domainRoot, "bundle")
 
 	dir = filepath.Join(resolvedRoot, "proj")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -82,7 +82,7 @@ func securedBrokerProjectFixture(t *testing.T, policy workspace.Policy) (dir str
 // client-certificate authentication rather than merely accepting the one
 // correctly-configured connection bootstrap happens to use.
 //
-// This does NOT test a project bound via `deployment bind`, and does not
+// This does NOT test a project configured through the CLI auth command, and does not
 // exercise cross-kind rejection, badge renewal, or ctl/sidecar live
 // connections — those remain separate live-suite work.
 func TestCmdStartFullLifecycleSecuredProjectWithClientAuth(t *testing.T) {
@@ -109,7 +109,7 @@ func TestCmdStartFullLifecycleSecuredProjectWithClientAuth(t *testing.T) {
 	// valid credentials and the right trust CA, but no client
 	// certificate, must still be refused by the live broker, since this
 	// domain's policy requires client authentication.
-	dep := layout.NewDeployment(depRoot)
+	dep := layout.NewBundle(depRoot)
 	clientURL := fmt.Sprintf("tls://127.0.0.1:%d", port)
 	noCertAdapter := natsadapter.NewNatsAdapter(natsadapter.Options{
 		CredentialsFile: dep.BootstrapCreds(),

@@ -43,7 +43,7 @@ func Run(args []string) error {
 // the Qunerve child directory it ensures has local auth/, and defaults to
 // "qunerve" — the same optional name qunerve new accepts, and for the same
 // directory. It exposes no issuance-policy or certificate options: those
-// belong in auth/config.yaml, not CLI flags. It never replaces an existing
+// belong in auth/authority.yaml, not CLI flags. It never replaces an existing
 // auth/, and never creates project/.
 func cmdNew(args []string) error {
 	if len(args) > 1 {
@@ -72,7 +72,7 @@ func cmdNew(args []string) error {
 	}
 	fmt.Printf("created %s/auth\n", childName)
 	fmt.Println()
-	fmt.Println("Non-default issuance values belong in auth/config.yaml, not CLI flags.")
+	fmt.Println("Non-default issuance values belong in auth/authority.yaml, not CLI flags.")
 	fmt.Println()
 	fmt.Println("Next: issue identities from inside the auth directory.")
 	fmt.Printf("  cd %s/auth\n", childName)

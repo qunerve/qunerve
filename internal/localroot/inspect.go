@@ -18,31 +18,22 @@ var rootChildEntries = map[string]bool{
 	"project":    true,
 }
 
-// isRecognizedRoot reports whether root appears to be a Qunerve root
-// (contains .qunerve) or an empty directory safe to initialize.
+// isRecognizedRoot reports whether every entry directly beneath root is one
+// of rootChildEntries — a Qunerve root, however incomplete — or root is
+// empty. Every entry is checked; the presence of .qunerve does not by
+// itself make an otherwise unrecognized directory (such as an application
+// root containing services/) a recognized root.
 func isRecognizedRoot(root string) (bool, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return false, fmt.Errorf("inspect %s: %w", root, err)
 	}
-	if len(entries) == 0 {
-		return true, nil
-	}
 	for _, e := range entries {
-		if e.Name() == ".qunerve" && e.IsDir() {
-			return true, nil
-		}
-	}
-	// Fallback for legacy roots that might be missing .qunerve
-	hasLegacy := false
-	for _, e := range entries {
-		if rootChildEntries[e.Name()] {
-			hasLegacy = true
-		} else {
+		if !rootChildEntries[e.Name()] {
 			return false, nil
 		}
 	}
-	return hasLegacy, nil
+	return true, nil
 }
 
 // projectState classifies root/project.

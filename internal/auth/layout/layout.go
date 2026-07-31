@@ -49,8 +49,8 @@ func ValidName(name string) bool {
 	return name != "" && len(name) <= 64 && nameRE.MatchString(name)
 }
 
-// Domain is the root of a security domain: the tree security new creates,
-// holding both the authority and the consumable deployment subtree.
+// Domain is the root of an auth domain: the tree `qunerve auth new` creates,
+// holding both the authority and the consumable bundle subtree.
 type Domain struct{ root string }
 
 // NewDomain returns the layout rooted at dir.
@@ -59,8 +59,10 @@ func NewDomain(dir string) Domain { return Domain{root: dir} }
 // Root is the domain directory itself.
 func (d Domain) Root() string { return d.root }
 
-// ConfigYAML is the domain's own metadata and TLS issuance policy.
-func (d Domain) ConfigYAML() string { return filepath.Join(d.root, "config.yaml") }
+// AuthorityYAML is the domain's own metadata and TLS issuance policy: the
+// declaration an administrator may prepare before first issuance, and the
+// record this layout validates issued material against afterward.
+func (d Domain) AuthorityYAML() string { return filepath.Join(d.root, "authority.yaml") }
 
 // GitIgnore keeps generated material out of source control.
 func (d Domain) GitIgnore() string { return filepath.Join(d.root, ".gitignore") }
@@ -68,9 +70,10 @@ func (d Domain) GitIgnore() string { return filepath.Join(d.root, ".gitignore") 
 // Authority is the signing material. No project-side code resolves this.
 func (d Domain) Authority() Authority { return Authority{dir: filepath.Join(d.root, "authority")} }
 
-// Deployment is the only subtree a project reads.
-func (d Domain) Deployment() Deployment {
-	return Deployment{dir: filepath.Join(d.root, "deployment")}
+// Bundle is the only subtree a project reads: the complete authority-issued
+// package a runtime consumes, not merely a set of credentials.
+func (d Domain) Bundle() Bundle {
+	return Bundle{dir: filepath.Join(d.root, "bundle")}
 }
 
 // Authority holds identity-creating key material.
@@ -91,49 +94,49 @@ func (a Authority) BadgeSigningPub() string { return filepath.Join(a.dir, "badge
 // discarded.
 func (a Authority) OperatorSeed() string { return filepath.Join(a.dir, "operator.seed") }
 
-// Deployment is the consumable subtree: everything a project may read, and
+// Bundle is the consumable subtree: everything a project may read, and
 // the only thing delivered to a production host.
-type Deployment struct{ dir string }
+type Bundle struct{ dir string }
 
-// NewDeployment returns the layout of a deployment subtree rooted at dir.
+// NewBundle returns the layout of a bundle subtree rooted at dir.
 // A project binds to this path directly, so it may be a mount with no domain
 // directory around it.
-func NewDeployment(dir string) Deployment { return Deployment{dir: dir} }
+func NewBundle(dir string) Bundle { return Bundle{dir: dir} }
 
-func (d Deployment) Dir() string { return d.dir }
+func (d Bundle) Dir() string { return d.dir }
 
-// DeploymentYAML carries the domain identity and the TLS-issuance-policy
+// BundleYAML carries the domain identity and the TLS-issuance-policy
 // snapshot a project checks its badges against.
-func (d Deployment) DeploymentYAML() string { return filepath.Join(d.dir, "deployment.yaml") }
+func (d Bundle) BundleYAML() string { return filepath.Join(d.dir, "bundle.yaml") }
 
 // Trust anchors. All three are public keys or certificates.
-func (d Deployment) TrustDir() string { return filepath.Join(d.dir, "trust") }
-func (d Deployment) TrustCA() string  { return filepath.Join(d.TrustDir(), "ca.pem") }
-func (d Deployment) TrustPeeringCA() string {
+func (d Bundle) TrustDir() string { return filepath.Join(d.dir, "trust") }
+func (d Bundle) TrustCA() string  { return filepath.Join(d.TrustDir(), "ca.pem") }
+func (d Bundle) TrustPeeringCA() string {
 	return filepath.Join(d.TrustDir(), "peering-ca.pem")
 }
-func (d Deployment) TrustBadgeSigningPub() string {
+func (d Bundle) TrustBadgeSigningPub() string {
 	return filepath.Join(d.TrustDir(), "badge-signing.pub")
 }
 
 // Bootstrap material: the provisioning credential and, when the domain's
 // policy requires client certificates, its keypair.
-func (d Deployment) BootstrapDir() string { return filepath.Join(d.dir, "bootstrap") }
-func (d Deployment) BootstrapCreds() string {
+func (d Bundle) BootstrapDir() string { return filepath.Join(d.dir, "bootstrap") }
+func (d Bundle) BootstrapCreds() string {
 	return filepath.Join(d.BootstrapDir(), "bootstrap.creds")
 }
 
 // BootstrapKeypair exists only when tls.broker.client_auth_required is true.
 // Its presence is checked against the policy rather than assumed.
-func (d Deployment) BootstrapKeypair() Keypair {
+func (d Bundle) BootstrapKeypair() Keypair {
 	return Keypair{dir: filepath.Join(d.BootstrapDir(), "keypair"), leaf: "client"}
 }
 
 // BadgesDir is the parent of both kinds' directories.
-func (d Deployment) BadgesDir() string { return filepath.Join(d.dir, "badges") }
+func (d Bundle) BadgesDir() string { return filepath.Join(d.dir, "badges") }
 
 // BadgeKindDir is where badges of one kind live.
-func (d Deployment) BadgeKindDir(k Kind) (string, error) {
+func (d Bundle) BadgeKindDir(k Kind) (string, error) {
 	if !k.Valid() {
 		return "", fmt.Errorf("layout: unknown badge kind %q", k)
 	}
@@ -142,7 +145,7 @@ func (d Deployment) BadgeKindDir(k Kind) (string, error) {
 
 // Badge is one actor's badge. The name is validated before it becomes a path
 // element, so a crafted name cannot escape the badge directory.
-func (d Deployment) Badge(k Kind, name string) (string, error) {
+func (d Bundle) Badge(k Kind, name string) (string, error) {
 	dir, err := d.BadgeKindDir(k)
 	if err != nil {
 		return "", err
@@ -169,18 +172,18 @@ func BadgeName(filename string) (string, bool) {
 }
 
 // Broker material.
-func (d Deployment) BrokerDir() string { return filepath.Join(d.dir, "broker") }
-func (d Deployment) BrokerAuthYAML() string {
+func (d Bundle) BrokerDir() string { return filepath.Join(d.dir, "broker") }
+func (d Bundle) BrokerAuthYAML() string {
 	return filepath.Join(d.BrokerDir(), "broker-auth.yaml")
 }
-func (d Deployment) BrokerOperatorJWT() string {
+func (d Bundle) BrokerOperatorJWT() string {
 	return filepath.Join(d.BrokerDir(), "operator.jwt")
 }
-func (d Deployment) BrokerAccountsDir() string { return filepath.Join(d.BrokerDir(), "accounts") }
+func (d Bundle) BrokerAccountsDir() string { return filepath.Join(d.BrokerDir(), "accounts") }
 
 // BrokerAccountJWT is an account JWT, named by its own public key as the
 // NATS full-directory resolver expects.
-func (d Deployment) BrokerAccountJWT(publicKey string) (string, error) {
+func (d Bundle) BrokerAccountJWT(publicKey string) (string, error) {
 	if !ValidName(publicKey) {
 		return "", fmt.Errorf("layout: invalid account public key %q", publicKey)
 	}
@@ -188,22 +191,22 @@ func (d Deployment) BrokerAccountJWT(publicKey string) (string, error) {
 }
 
 // BrokerKeypair is the broker's server certificate and key. They live in a
-// directory so security cert reissue can swap the pair with directory
+// directory so auth certificate reissue can swap the pair with directory
 // renames, which cannot leave a certificate and key that disagree.
-func (d Deployment) BrokerKeypair() Keypair {
+func (d Bundle) BrokerKeypair() Keypair {
 	return Keypair{dir: filepath.Join(d.BrokerDir(), "keypair"), leaf: "server"}
 }
 
 // BrokerKeypairStaged is where a reissue writes the new pair before
 // promoting it. It is never trusted or promoted after a crash — a partial
 // staged directory is discarded.
-func (d Deployment) BrokerKeypairStaged() Keypair {
+func (d Bundle) BrokerKeypairStaged() Keypair {
 	return Keypair{dir: filepath.Join(d.BrokerDir(), "keypair.staged"), leaf: "server"}
 }
 
 // BrokerKeypairPrevious holds the outgoing pair during a swap. Finding it
 // without a live keypair means a reissue was interrupted and is recoverable.
-func (d Deployment) BrokerKeypairPrevious() Keypair {
+func (d Bundle) BrokerKeypairPrevious() Keypair {
 	return Keypair{dir: filepath.Join(d.BrokerDir(), "keypair.previous"), leaf: "server"}
 }
 

@@ -51,7 +51,7 @@ func LoadSidecarConfig(projectDir, name string) (SidecarConfig, error) {
 
 // resolveSidecarBadge loads one sidecar's declaration, then resolves and
 // verifies the matching badge and its embedded identity material.
-func resolveSidecarBadge(projectDir string, dep layout.Deployment, name string, policy tlsPolicy, anchors Anchors, now time.Time) (*badge.Badge, error) {
+func resolveSidecarBadge(projectDir string, dep layout.Bundle, name string, policy tlsPolicy, anchors Anchors, now time.Time) (*badge.Badge, error) {
 	if _, err := LoadSidecarConfig(projectDir, name); err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func resolveSidecarBadge(projectDir string, dep layout.Deployment, name string, 
 // resolveOperatorBadge resolves and verifies one named operator's badge
 // (checks 2–5; there is no declaration file to check 1 against, since
 // nothing declares an operator the way sidecars/*.yaml declares a sidecar).
-func resolveOperatorBadge(dep layout.Deployment, name string, policy tlsPolicy, anchors Anchors, now time.Time) (*badge.Badge, error) {
+func resolveOperatorBadge(dep layout.Bundle, name string, policy tlsPolicy, anchors Anchors, now time.Time) (*badge.Badge, error) {
 	if !layout.ValidName(name) {
 		return nil, fmt.Errorf("invalid operator name %q", name)
 	}
@@ -69,7 +69,7 @@ func resolveOperatorBadge(dep layout.Deployment, name string, policy tlsPolicy, 
 }
 
 // resolveBadge performs the badge checks shared by sidecar and operator badges.
-func resolveBadge(dep layout.Deployment, kind layout.Kind, name string, policy tlsPolicy, anchors Anchors, now time.Time) (*badge.Badge, error) {
+func resolveBadge(dep layout.Bundle, kind layout.Kind, name string, policy tlsPolicy, anchors Anchors, now time.Time) (*badge.Badge, error) {
 	path, err := dep.Badge(kind, name)
 	if err != nil {
 		return nil, err

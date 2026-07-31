@@ -8,8 +8,8 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// Domain is an opened security domain: its declared metadata, the policy
-// snapshot the deployment subtree was issued under, and the paths of both.
+// Domain is an opened auth domain: its declared metadata, the policy
+// snapshot the bundle subtree was issued under, and the paths of both.
 //
 // Opening a domain does not load signing material. Commands that need to
 // issue something ask for it separately, so reading a domain's shape stays
@@ -33,25 +33,25 @@ func (d *Domain) AccountPublicKey() string { return d.trust.AccountPublicKey }
 // SystemAccountPublicKey is the operator's system account.
 func (d *Domain) SystemAccountPublicKey() string { return d.trust.SystemAccountPubKey }
 
-// ErrNotADomain reports a directory that is not a security domain at all,
+// ErrNotADomain reports a directory that is not an auth domain at all,
 // as distinct from one that is malformed. Callers use it to tell "you are in
 // the wrong directory" from "this domain is broken".
-var ErrNotADomain = errors.New("not a security domain")
+var ErrNotADomain = errors.New("not an auth domain")
 
-// ErrPolicyEdited reports that config.yaml's immutable tls block no longer
-// matches the snapshot the deployment subtree was issued under.
+// ErrPolicyEdited reports that authority.yaml's immutable tls block no longer
+// matches the snapshot the bundle subtree was issued under.
 //
 // This is never repaired. Changing the policy would have to rewrite the
 // broker posture file, reissue the bootstrap credential, and reissue every
 // badge; no command has that blast radius, and a partial attempt would strand
 // the domain between two policies with no way to tell which it is in.
-var ErrPolicyEdited = errors.New("security domain TLS issuance policy was edited after creation")
+var ErrPolicyEdited = errors.New("auth domain TLS issuance policy was edited after creation")
 
 // Open reads the domain rooted at dir and verifies that its declaration and
 // its issued snapshot still agree.
 //
 // Every domain-side command starts here. Commands that write refuse on a
-// policy mismatch; security status reports it instead, so an operator has one
+// policy mismatch; auth status reports it instead, so an operator has one
 // command that can still explain what happened.
 func Open(dir string) (*Domain, error) {
 	paths := layout.NewDomain(dir)
@@ -69,7 +69,7 @@ func Open(dir string) (*Domain, error) {
 	// requirement. Neither is taken on trust: both are cross-checked against
 	// operator-signed material and the policy snapshot, so a tampered value
 	// fails here rather than becoming a broker pointed at the wrong account.
-	trust, err := verifyBrokerTrust(paths.Deployment(), issued)
+	trust, err := verifyBrokerTrust(paths.Bundle(), issued)
 	if err != nil {
 		return nil, err
 	}
@@ -87,9 +87,8 @@ func Open(dir string) (*Domain, error) {
 // interrupted certificate reissue before returning.
 //
 // Recovery is itself a write, so it belongs here and not in Open: every
-// command that creates or replaces something — security badge new, security
-// badge reissue, security cert reissue — calls this instead of Open, and
-// security status calls Open (by way of Diagnose) so its read-only contract
+// command that creates or replaces something calls this instead of Open, and
+// auth status calls Open (by way of Diagnose) so its read-only contract
 // never does one.
 func OpenForWriting(dir string) (*Domain, error) {
 	dom, err := Open(dir)
@@ -98,44 +97,44 @@ func OpenForWriting(dir string) (*Domain, error) {
 	}
 	// Conservative mode: badge new/reissue have no independently-verified
 	// broker keypair of their own to fall back on, so an unrepairable state
-	// is reported rather than cleared. Only security cert reissue — which
+	// is reported rather than cleared. Only certificate reissue, which
 	// calls recoverKeypair itself, in repair mode, from inside swapKeypair —
 	// may discard state it cannot verify.
-	if err := recoverKeypair(dom.paths.Deployment(), false); err != nil {
+	if err := recoverKeypair(dom.paths.Bundle(), false); err != nil {
 		return nil, err
 	}
 	return dom, nil
 }
 
-// loadMetadata reads and validates config.yaml and deployment.yaml without
+// loadMetadata reads and validates authority.yaml and bundle.yaml without
 // judging whether their policies agree — the one thing Open and Diagnose do
 // differently, so it is the one thing left to each of them.
-func loadMetadata(dir string, paths layout.Domain) (securityDocument, deploymentDocument, error) {
-	var sec securityDocument
-	if err := decodeStrict(paths.ConfigYAML(), &sec); err != nil {
+func loadMetadata(dir string, paths layout.Domain) (authorityDocument, bundleDocument, error) {
+	var sec authorityDocument
+	if err := decodeStrict(paths.AuthorityYAML(), &sec); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return sec, deploymentDocument{}, fmt.Errorf("%w: %s has no config.yaml", ErrNotADomain, dir)
+			return sec, bundleDocument{}, fmt.Errorf("%w: %s has no authority.yaml", ErrNotADomain, dir)
 		}
-		return sec, deploymentDocument{}, err
+		return sec, bundleDocument{}, err
 	}
 	if err := sec.validate(); err != nil {
-		return sec, deploymentDocument{}, fmt.Errorf("%s: %w", paths.ConfigYAML(), err)
+		return sec, bundleDocument{}, fmt.Errorf("%s: %w", paths.AuthorityYAML(), err)
 	}
 
-	var snapshot deploymentDocument
-	if err := decodeStrict(paths.Deployment().DeploymentYAML(), &snapshot); err != nil {
+	var snapshot bundleDocument
+	if err := decodeStrict(paths.Bundle().BundleYAML(), &snapshot); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return sec, snapshot, fmt.Errorf("%w: %s has a config.yaml but no deployment/deployment.yaml", ErrNotADomain, dir)
+			return sec, snapshot, fmt.Errorf("%w: %s has an authority.yaml but no bundle/bundle.yaml", ErrNotADomain, dir)
 		}
 		return sec, snapshot, err
 	}
 	if err := snapshot.validate(); err != nil {
-		return sec, snapshot, fmt.Errorf("%s: %w", paths.Deployment().DeploymentYAML(), err)
+		return sec, snapshot, fmt.Errorf("%s: %w", paths.Bundle().BundleYAML(), err)
 	}
 
 	if snapshot.Domain != sec.Name {
-		return sec, snapshot, fmt.Errorf("%s: domain %q does not match config.yaml name %q",
-			paths.Deployment().DeploymentYAML(), snapshot.Domain, sec.Name)
+		return sec, snapshot, fmt.Errorf("%s: domain %q does not match authority.yaml name %q",
+			paths.Bundle().BundleYAML(), snapshot.Domain, sec.Name)
 	}
 	return sec, snapshot, nil
 }
@@ -145,12 +144,12 @@ func loadMetadata(dir string, paths layout.Domain) (securityDocument, deployment
 func policyMismatch(dir string, declared, issued Policy) error {
 	return fmt.Errorf(`%w
 
-  config.yaml declares:  client_auth_required=%t  peering_identities=%t
+  authority.yaml declares:  client_auth_required=%t  peering_identities=%t
   issued material carries: client_auth_required=%t  peering_identities=%t
 
   The tls block is fixed when a domain is created — every badge, the bootstrap
   credential, and the broker posture were all issued under the values above.
-  Restore config.yaml to match, or create a new domain (%s) and rebind.`,
+  Restore authority.yaml to match, or create a new domain (%s) and rebind.`,
 		ErrPolicyEdited,
 		declared.ClientAuthRequired, declared.PeeringIdentities,
 		issued.ClientAuthRequired, issued.PeeringIdentities,
@@ -181,7 +180,7 @@ func validateStaged(dir, name string, policy Policy) error {
 // the parts that are conditional on policy.
 func checkArtifacts(d *Domain) error {
 	auth := d.paths.Authority()
-	dep := d.paths.Deployment()
+	dep := d.paths.Bundle()
 
 	secretFiles := []string{
 		auth.CACert(), auth.CAKey(),
@@ -224,7 +223,7 @@ func checkArtifacts(d *Domain) error {
 	// bootstrap/keypair/ exists exactly when the policy requires client
 	// certificates. Both a missing one and an unexpected one mean the tree
 	// disagrees with the policy it claims to have been issued under.
-	kp := d.paths.Deployment().BootstrapKeypair()
+	kp := d.paths.Bundle().BootstrapKeypair()
 	if d.Policy.ClientAuthRequired {
 		dirs = append(dirs, kp.Dir())
 		publicFiles = append(publicFiles, kp.Cert())

@@ -46,7 +46,7 @@ func isLoopback(host string) bool {
 // with what this check examines.
 func ValidateDevelopmentPosture(resolved *project.Resolved) error {
 	snap := resolved.BrokerRenderSnapshot()
-	ws := NewWorkspace(snap.ProjectDir)
+	ws := NewWorkspaceAt(snap.ProjectDir, snap.StateRoot)
 	effectivePath := ws.EffectiveConfigPath()
 
 	opts, err := server.ProcessConfigFile(effectivePath)
@@ -63,7 +63,7 @@ func ValidateDevelopmentPosture(resolved *project.Resolved) error {
 	// caller can reassign after Load returns, and this function must
 	// validate against exactly what Load actually resolved, the same
 	// reason RenderEffectiveConfig never reads Resolved's exported fields
-	// either (see BrokerRenderSnapshot's own doc comment).
+	// either. The sealed snapshot preserves the values Load verified.
 	wantHost, wantPort, err := clientURLHostPort(snap.ClientURL)
 	if err != nil {
 		return err

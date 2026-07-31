@@ -142,7 +142,7 @@ func TestBrokerPostureClientAuthMismatchIsRejected(t *testing.T) {
 // keypair. Nothing about the file's shape is wrong; only its issuer is.
 func TestBrokerPostureForeignOperatorIssuerIsRejected(t *testing.T) {
 	f := newProjectFixture(t, workspace.DefaultPolicy())
-	dep := layout.NewDeployment(f.depRoot())
+	dep := layout.NewBundle(f.depRoot())
 
 	opJWT := mustReadFile(t, dep.BrokerOperatorJWT())
 	opClaims, err := jwt.DecodeOperatorClaims(string(opJWT))

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // newApplicationDir creates a fresh application directory named base
-// (e.g. "amazon") inside a temp dir, mirroring the spec's worked examples.
+// (for example, "amazon") inside a temporary parent directory.
 func newApplicationDir(t *testing.T, base string) string {
 	t.Helper()
 	parent := t.TempDir()
@@ -130,7 +131,7 @@ func TestAuthNewThenNewComposeIntoTheSameLayout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read project/auth.yaml: %v", err)
 	}
-	if !strings.Contains(string(authYAML), "../auth/deployment") {
+	if !strings.Contains(string(authYAML), "../auth/bundle") {
 		t.Errorf("auth.yaml root is not the expected relative path:\n%s", authYAML)
 	}
 }
@@ -297,7 +298,7 @@ func TestNewAuthDomainNameIsOrderIndependent(t *testing.T) {
 	if err := NewAuth(NewAuthOptions{ParentDir: appBefore}); err != nil {
 		t.Fatalf("NewAuth (before new): %v", err)
 	}
-	beforeConfig, err := os.ReadFile(filepath.Join(appBefore, "qunerve", "auth", "config.yaml"))
+	beforeConfig, err := os.ReadFile(filepath.Join(appBefore, "qunerve", "auth", "authority.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +310,7 @@ func TestNewAuthDomainNameIsOrderIndependent(t *testing.T) {
 	if err := NewAuth(NewAuthOptions{ParentDir: appAfter}); err != nil {
 		t.Fatalf("NewAuth (after new): %v", err)
 	}
-	afterConfig, err := os.ReadFile(filepath.Join(appAfter, "qunerve", "auth", "config.yaml"))
+	afterConfig, err := os.ReadFile(filepath.Join(appAfter, "qunerve", "auth", "authority.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +324,7 @@ func TestNewAuthDomainNameIsOrderIndependent(t *testing.T) {
 }
 
 // validConfigOnlyBody is a minimal, valid administrator-prepared
-// auth/config.yaml declaration — the state NewAuth generates from rather
+// auth/authority.yaml declaration — the state NewAuth generates from rather
 // than defaulting.
 const validConfigOnlyBody = "version: 1\nname: custom-auth\nmode: local\n" +
 	"tls:\n  broker:\n    client_auth_required: false\n  peering:\n    identities_enabled: true\n" +
@@ -336,7 +337,7 @@ func TestNewAuthGeneratesFromAnExistingConfigOnlyDeclaration(t *testing.T) {
 	if err := os.MkdirAll(authDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(authDir, "config.yaml"), []byte(validConfigOnlyBody), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(authDir, "authority.yaml"), []byte(validConfigOnlyBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -344,7 +345,7 @@ func TestNewAuthGeneratesFromAnExistingConfigOnlyDeclaration(t *testing.T) {
 		t.Fatalf("NewAuth: %v", err)
 	}
 
-	config, err := os.ReadFile(filepath.Join(authDir, "config.yaml"))
+	config, err := os.ReadFile(filepath.Join(authDir, "authority.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +357,7 @@ func TestNewAuthGeneratesFromAnExistingConfigOnlyDeclaration(t *testing.T) {
 	}
 	for _, path := range []string{
 		filepath.Join(authDir, "authority", "ca.pem"),
-		filepath.Join(authDir, "deployment", "deployment.yaml"),
+		filepath.Join(authDir, "bundle", "bundle.yaml"),
 	} {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("expected %s to exist after generating from the declaration: %v", path, err)
@@ -371,7 +372,7 @@ func TestNewAuthRefusesAPartiallyGeneratedConfigOnlyDeclaration(t *testing.T) {
 	if err := os.MkdirAll(authDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(authDir, "config.yaml"), []byte(validConfigOnlyBody), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(authDir, "authority.yaml"), []byte(validConfigOnlyBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate an interruption between the two subtree publications: only
@@ -384,8 +385,8 @@ func TestNewAuthRefusesAPartiallyGeneratedConfigOnlyDeclaration(t *testing.T) {
 	if err := NewAuth(NewAuthOptions{ParentDir: app}); err == nil {
 		t.Fatal("NewAuth silently resumed a partially generated config-only declaration")
 	}
-	if _, err := os.Stat(filepath.Join(authDir, "deployment")); err == nil {
-		t.Error("NewAuth generated deployment/ against a refused state")
+	if _, err := os.Stat(filepath.Join(authDir, "bundle")); err == nil {
+		t.Error("NewAuth generated bundle/ against a refused state")
 	}
 }
 
@@ -488,6 +489,75 @@ func TestInitializeRefusesAWrongTypedQunerveDirBeforeAnyWrite(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, ".gitignore")); err == nil {
 		t.Error("Initialize created .gitignore despite refusing on a wrong-typed .qunerve")
+	}
+}
+
+// TestNewConcurrentFirstCreationPublishesExactlyOneRoot is the
+// interruption/concurrency case internal/fstx exists to make safe: two
+// callers racing qunerve new against the same absent root must not corrupt
+// each other's work. Exactly one publishes root; the other observes it
+// afterward through the ordinary existing-root refusal path, since a plain
+// project (auth: none) is not a state New composes with.
+func TestNewConcurrentFirstCreationPublishesExactlyOneRoot(t *testing.T) {
+	app := newApplicationDir(t, "amazon")
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			errs[i] = NewProject(NewProjectOptions{ParentDir: app})
+		}(i)
+	}
+	wg.Wait()
+
+	successes := 0
+	for _, err := range errs {
+		if err == nil {
+			successes++
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("got %d successful concurrent New calls, want exactly 1 (errors: %v)", successes, errs)
+	}
+
+	root := filepath.Join(app, "qunerve")
+	body, err := os.ReadFile(filepath.Join(root, "project", "qunerve.yaml"))
+	if err != nil {
+		t.Fatalf("read published qunerve.yaml: %v", err)
+	}
+	if !strings.Contains(string(body), "name: amazon") {
+		t.Errorf("published project was not for amazon: %s", body)
+	}
+
+	matches, err := filepath.Glob(filepath.Join(app, ".qunerve.staging-*"))
+	if err != nil {
+		t.Fatalf("glob staging leftovers: %v", err)
+	}
+	if len(matches) != 0 {
+		t.Errorf("concurrent creation left staging directories behind: %v", matches)
+	}
+}
+
+// TestNewRefusesASymlinkedTarget proves the transaction primitive's
+// symlink refusal is reachable through the public New entry point, not
+// only internal/fstx's own unit tests.
+func TestNewRefusesASymlinkedTarget(t *testing.T) {
+	app := newApplicationDir(t, "amazon")
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.Mkdir(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(app, "qunerve")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := NewProject(NewProjectOptions{ParentDir: app}); err == nil {
+		t.Fatal("New accepted a symlinked target directory")
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "project")); err == nil {
+		t.Error("New followed the symlink and wrote into the directory it points to")
 	}
 }
 

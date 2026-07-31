@@ -34,7 +34,11 @@ var _ lifecycle.Environment = EnvAdapter{}
 type EnvAdapter struct{}
 
 func (EnvAdapter) Lock(ctx context.Context, projectDir string) (func(), error) {
-	ws := NewWorkspace(projectDir)
+	stateRoot, err := iproject.ResolveStateRoot(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	ws := NewWorkspaceAt(projectDir, stateRoot)
 	unlock, err := Lock(ws)
 	if err != nil {
 		return nil, err
@@ -47,12 +51,12 @@ func (EnvAdapter) InstanceID(ctx context.Context, projectDir string) string {
 }
 
 func (EnvAdapter) ResolveLaunch(ctx context.Context, projectDir string) (lifecycle.LaunchPlan, error) {
-	ws := NewWorkspace(projectDir)
 	resolved, err := iproject.Load(projectDir, iproject.BrokerScope(), time.Now())
 	if err != nil {
 		return lifecycle.LaunchPlan{}, err
 	}
 	snap := resolved.BrokerRenderSnapshot()
+	ws := NewWorkspaceAt(snap.ProjectDir, snap.StateRoot)
 
 	if err := WriteEffectiveConfig(resolved); err != nil {
 		return lifecycle.LaunchPlan{}, err
@@ -102,7 +106,11 @@ func (EnvAdapter) ComputeDrift(ctx context.Context, projectDir string) (string, 
 }
 
 func (EnvAdapter) LogPath(ctx context.Context, projectDir string) (string, error) {
-	ws := NewWorkspace(projectDir)
+	stateRoot, err := iproject.ResolveStateRoot(projectDir)
+	if err != nil {
+		return "", err
+	}
+	ws := NewWorkspaceAt(projectDir, stateRoot)
 	return ws.LogPath(), nil
 }
 

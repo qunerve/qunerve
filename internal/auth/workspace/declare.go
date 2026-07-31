@@ -10,35 +10,36 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// CreateFromDeclaration is the config-only counterpart to Create: it
-// generates authority/ and deployment/ from a config.yaml an administrator
+// CreateFromDeclaration is the authority.yaml-only counterpart to Create: it
+// generates authority/ and bundle/ from an authority.yaml an administrator
 // has already written, rather than deriving the declaration from flags.
 //
-// dir must already exist and contain exactly one regular file, config.yaml,
-// with a valid declaration and no issued artifacts — the state
-// CheckConfigOnly recognizes. Unlike Create, dir itself is never renamed
-// into place: config.yaml already lives at its real path. The complete
-// authority and deployment trees are therefore built and validated together
-// in a temporary sibling first, before either tree is published to dir.
+// dir must already exist and contain exactly one regular file,
+// authority.yaml, with a valid declaration and no issued artifacts — the
+// state CheckConfigOnly recognizes. Unlike Create, dir itself is never
+// renamed into place: authority.yaml already lives at its real path. The
+// complete authority and bundle trees are therefore built and validated
+// together in a temporary sibling first, before either tree is published to
+// dir.
 //
 // Publishing the two top-level trees still requires two renames. A process
-// interruption between them can leave authority/ without deployment/; that
-// state is deliberately refused rather than resumed because this package has
-// no root transaction or lock. Recovering that interruption is owned by the
-// future local-setup transaction work. Ordinary construction or validation
-// failures occur before either permanent subtree is published.
+// interruption between them can leave authority/ without bundle/; that
+// state is deliberately refused rather than resumed because this package does
+// not own a transaction spanning both published subtrees. Ordinary
+// construction or validation failures occur before either permanent subtree is
+// published.
 func CreateFromDeclaration(dir string) error {
 	if err := CheckConfigOnly(dir); err != nil {
 		return err
 	}
 	dom := layout.NewDomain(dir)
 
-	var sec securityDocument
-	if err := decodeStrict(dom.ConfigYAML(), &sec); err != nil {
-		return fmt.Errorf("%s: %w", dom.ConfigYAML(), err)
+	var sec authorityDocument
+	if err := decodeStrict(dom.AuthorityYAML(), &sec); err != nil {
+		return fmt.Errorf("%s: %w", dom.AuthorityYAML(), err)
 	}
 	if err := sec.validate(); err != nil {
-		return fmt.Errorf("%s: %w", dom.ConfigYAML(), err)
+		return fmt.Errorf("%s: %w", dom.AuthorityYAML(), err)
 	}
 	policy := sec.TLS.decode()
 	sans := sec.Broker.CertificateSANs
@@ -52,9 +53,9 @@ func CreateFromDeclaration(dir string) error {
 }
 
 // CheckConfigOnly reports whether dir contains exactly one regular file,
-// config.yaml, and nothing else — the one state CreateFromDeclaration
-// accepts as a starting point. A partially generated domain (config.yaml
-// plus an interrupted authority/ or deployment/) does not match this and
+// authority.yaml, and nothing else — the one state CreateFromDeclaration
+// accepts as a starting point. A partially generated domain (authority.yaml
+// plus an interrupted authority/ or bundle/) does not match this and
 // must be refused rather than resumed, since nothing here can prove that
 // nothing else touched it meanwhile.
 func CheckConfigOnly(dir string) error {
@@ -62,14 +63,14 @@ func CheckConfigOnly(dir string) error {
 	if err != nil {
 		return fmt.Errorf("inspect %s: %w", dir, err)
 	}
-	if len(entries) != 1 || entries[0].Name() != "config.yaml" || !entries[0].Type().IsRegular() {
-		return fmt.Errorf("%s must contain exactly one regular file, config.yaml, with no issued artifacts", dir)
+	if len(entries) != 1 || entries[0].Name() != "authority.yaml" || !entries[0].Type().IsRegular() {
+		return fmt.Errorf("%s must contain exactly one regular file, authority.yaml, with no issued artifacts", dir)
 	}
 	return nil
 }
 
 // stageAndPublishDeclaredDomain builds and verifies both generated subtrees
-// before it publishes either. config.yaml is copied only into staging for
+// before it publishes either. authority.yaml is copied only into staging for
 // validation; the administrator's original declaration remains untouched.
 func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, name string, policy Policy, sans []string) error {
 	parent := filepath.Dir(dir)
@@ -79,14 +80,14 @@ func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, na
 	}
 	// The staging directory only holds artifacts until their two subtrees have
 	// been moved into the declared domain. It must never survive a successful
-	// issuance: its remaining config.yaml would make the parent Qunerve root
+	// issuance: its remaining authority.yaml would make the parent Qunerve root
 	// look foreign to a later setup command.
 	defer os.RemoveAll(staging)
 	if err := os.Chmod(staging, layout.DirMode); err != nil {
 		return fmt.Errorf("restrict staging directory: %w", err)
 	}
 
-	config, err := os.ReadFile(layout.NewDomain(dir).ConfigYAML())
+	config, err := os.ReadFile(layout.NewDomain(dir).AuthorityYAML())
 	if err != nil {
 		return fmt.Errorf("read declaration: %w", err)
 	}
@@ -94,10 +95,10 @@ func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, na
 	if err := writeAuthority(staged.Authority(), authority); err != nil {
 		return err
 	}
-	if err := writeDeployment(staged.Deployment(), authority, name, policy, sans); err != nil {
+	if err := writeBundle(staged.Bundle(), authority, name, policy, sans); err != nil {
 		return err
 	}
-	if err := writeFile(staged.ConfigYAML(), config, layout.PublicFileMode); err != nil {
+	if err := writeFile(staged.AuthorityYAML(), config, layout.PublicFileMode); err != nil {
 		return err
 	}
 	if err := validateStaged(staging, name, policy); err != nil {
@@ -107,7 +108,7 @@ func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, na
 		return err
 	}
 
-	for _, subtree := range []string{"authority", "deployment"} {
+	for _, subtree := range []string{"authority", "bundle"} {
 		target := filepath.Join(dir, subtree)
 		if _, err := os.Lstat(target); err == nil {
 			return fmt.Errorf("%s already exists", target)
@@ -115,7 +116,7 @@ func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, na
 			return fmt.Errorf("inspect %s: %w", target, err)
 		}
 	}
-	for _, subtree := range []string{"authority", "deployment"} {
+	for _, subtree := range []string{"authority", "bundle"} {
 		target := filepath.Join(dir, subtree)
 		if err := os.Rename(filepath.Join(staging, subtree), target); err != nil {
 			return fmt.Errorf("publish %s: %w", target, err)

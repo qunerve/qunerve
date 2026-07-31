@@ -23,7 +23,7 @@ func runCert(args []string) error {
 
 // cmdCertReissue implements `qunerve auth cert reissue`.
 //
-// It reads certificate_sans from config.yaml and replaces only
+// It reads certificate_sans from authority.yaml and replaces only
 // broker/keypair/. The CA is not rotated, no badge is invalidated, and the
 // bootstrap credential needs no reconfiguration.
 //

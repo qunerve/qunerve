@@ -35,10 +35,10 @@ type brokerTrust struct {
 // The point is that broker-auth.yaml is never trusted for what it
 // asserts. It names a system account and a client-auth requirement; both are
 // checked against material signed by the operator and against the snapshot
-// the deployment subtree was issued under. A tampered value fails here, at
+// the bundle subtree was issued under. A tampered value fails here, at
 // load, rather than becoming a broker that authenticates against the wrong
 // account.
-func verifyBrokerTrust(dep layout.Deployment, policy Policy) (*brokerTrust, error) {
+func verifyBrokerTrust(dep layout.Bundle, policy Policy) (*brokerTrust, error) {
 	var bs brokerSecurityDocument
 	if err := decodeStrict(dep.BrokerAuthYAML(), &bs); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -55,7 +55,7 @@ func verifyBrokerTrust(dep layout.Deployment, policy Policy) (*brokerTrust, erro
 	// broker demands, and what the badges carry — so a divergence means the
 	// two halves came from different domains.
 	if bs.TLS.ClientAuthRequired != policy.ClientAuthRequired {
-		return nil, fmt.Errorf("%w: %s says client_auth_required=%t but deployment.yaml was issued with %t",
+		return nil, fmt.Errorf("%w: %s says client_auth_required=%t but bundle.yaml was issued with %t",
 			ErrTrustMismatch, dep.BrokerAuthYAML(), bs.TLS.ClientAuthRequired, policy.ClientAuthRequired)
 	}
 
@@ -125,7 +125,7 @@ func decodeOperator(path string) (*jwt.OperatorClaims, error) {
 // itself is wrong — it is simply not ours, and only its issuer says so.
 // Without this check that tree opens cleanly and NATS rejects the account at
 // runtime, far from the cause.
-func decodeAccountAt(dep layout.Deployment, publicKey, operatorSubject string) (*jwt.AccountClaims, error) {
+func decodeAccountAt(dep layout.Bundle, publicKey, operatorSubject string) (*jwt.AccountClaims, error) {
 	path, err := dep.BrokerAccountJWT(publicKey)
 	if err != nil {
 		return nil, err
@@ -158,7 +158,7 @@ func decodeAccountAt(dep layout.Deployment, publicKey, operatorSubject string) (
 // anywhere else — the broker posture names only the system account, by
 // design, since a path or a second name would be another thing to keep in
 // step.
-func findDeploymentAccount(dep layout.Deployment, systemAccount, operatorSubject string) (*jwt.AccountClaims, error) {
+func findDeploymentAccount(dep layout.Bundle, systemAccount, operatorSubject string) (*jwt.AccountClaims, error) {
 	entries, err := os.ReadDir(dep.BrokerAccountsDir())
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", dep.BrokerAccountsDir(), err)

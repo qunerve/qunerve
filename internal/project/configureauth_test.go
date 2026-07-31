@@ -57,7 +57,7 @@ func TestConfigureAuthReplacesAnExistingAuthYAML(t *testing.T) {
 	}
 
 	authYAML := string(mustReadFile(t, filepath.Join(f.dir, "auth.yaml")))
-	if !strings.Contains(authYAML, filepath.Join(otherDomain, "deployment")) {
+	if !strings.Contains(authYAML, filepath.Join(otherDomain, "bundle")) {
 		t.Errorf("auth.yaml was not replaced with the new root: %s", authYAML)
 	}
 }

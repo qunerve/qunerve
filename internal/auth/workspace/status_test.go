@@ -9,11 +9,11 @@ import (
 	"github.com/qunerve/qunerve/internal/auth/layout"
 )
 
-// security status must report SAN drift in both directions: a name
-// config.yaml declares that the issued certificate does not
+// auth status must report SAN drift in both directions: a name
+// authority.yaml declares that the issued certificate does not
 // cover, and a name the certificate covers that is no longer declared.
 
-// editCertificateSANs replaces old with new in config.yaml's
+// editCertificateSANs replaces old with new in authority.yaml's
 // broker.certificate_sans list — the same string-replace pattern
 // TestOpenRefusesEditedPolicy uses for the immutable tls block, applied
 // here to the mutable SAN list instead. Fails the test if old is not
@@ -26,7 +26,7 @@ func editCertificateSANs(t *testing.T, securityYAML, old, new string) {
 	}
 	body := string(data)
 	if strings.Count(body, old) != 1 {
-		t.Fatalf("test setup: expected exactly one occurrence of %q in config.yaml", old)
+		t.Fatalf("test setup: expected exactly one occurrence of %q in authority.yaml", old)
 	}
 	edited := strings.Replace(body, old, new, 1)
 	if err := os.WriteFile(securityYAML, []byte(edited), 0o600); err != nil {
@@ -39,7 +39,7 @@ func editCertificateSANs(t *testing.T, securityYAML, old, new string) {
 // be reported as missing, not silently ignored.
 func TestDiagnoseReportsMissingSAN(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	securityYAML := layout.NewDomain(root).ConfigYAML()
+	securityYAML := layout.NewDomain(root).AuthorityYAML()
 
 	editCertificateSANs(t, securityYAML, "        - 127.0.0.1\n", "        - 127.0.0.1\n        - extra.example.com\n")
 
@@ -60,7 +60,7 @@ func TestDiagnoseReportsMissingSAN(t *testing.T) {
 // that is no longer declared, and that drift must be reported too.
 func TestDiagnoseReportsExtraSAN(t *testing.T) {
 	root := createDomain(t, DefaultPolicy())
-	securityYAML := layout.NewDomain(root).ConfigYAML()
+	securityYAML := layout.NewDomain(root).AuthorityYAML()
 
 	editCertificateSANs(t, securityYAML, "        - 127.0.0.1\n", "        - 127.0.0.1\n        - extra.example.com\n")
 	dom, err := OpenForWriting(root)

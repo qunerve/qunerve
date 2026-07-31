@@ -13,13 +13,13 @@ import (
 // gitIgnoreBody keeps every generated artifact out of source control. A
 // domain is secret material; the only thing worth tracking is the rule that
 // keeps it untracked.
-const gitIgnoreBody = "# A security domain is secret material. Ignore all of it.\n*\n!.gitignore\n"
+const gitIgnoreBody = "# An auth domain is secret material. Ignore all of it.\n*\n!.gitignore\n"
 
 // CreateOptions configures Create. Everything here describes the domain
 // itself — nothing names a deployment, a broker URL, or a project.
 type CreateOptions struct {
-	// Name is the domain's stable identity, echoed into config.yaml and
-	// the deployment snapshot.
+	// Name is the domain's stable identity, echoed into authority.yaml and
+	// the bundle snapshot.
 	Name string
 	// Root is where the domain is created. It must not already exist.
 	Root string
@@ -30,7 +30,7 @@ type CreateOptions struct {
 	CertificateSANs []string
 }
 
-// Create generates a complete security domain at opts.Root.
+// Create generates a complete auth domain at opts.Root.
 //
 // The whole tree is built in a temporary sibling directory, validated by
 // reading it back, and then published with a single rename. A failure at any
@@ -38,7 +38,7 @@ type CreateOptions struct {
 // half-built authority that a later command might mistake for a usable one.
 func Create(opts CreateOptions) error {
 	if !layout.ValidName(opts.Name) {
-		return fmt.Errorf("security domain name %q must be non-empty and use only letters, digits, '-', or '_'", opts.Name)
+		return fmt.Errorf("auth domain name %q must be non-empty and use only letters, digits, '-', or '_'", opts.Name)
 	}
 	sans := opts.CertificateSANs
 	if len(sans) == 0 {
@@ -129,17 +129,17 @@ func writeDomain(dom layout.Domain, a *identity.Authority, name string, policy P
 	if err := writeAuthority(dom.Authority(), a); err != nil {
 		return err
 	}
-	if err := writeDeployment(dom.Deployment(), a, name, policy, sans); err != nil {
+	if err := writeBundle(dom.Bundle(), a, name, policy, sans); err != nil {
 		return err
 	}
 
-	sec := securityDocument{Version: schemaVersion, Name: name, Mode: ModeLocal, TLS: encodePolicy(policy)}
+	sec := authorityDocument{Version: schemaVersion, Name: name, Mode: ModeLocal, TLS: encodePolicy(policy)}
 	sec.Broker.CertificateSANs = sans
-	body, err := marshalDocument(name+"/config.yaml", &sec)
+	body, err := marshalDocument(name+"/authority.yaml", &sec)
 	if err != nil {
 		return err
 	}
-	if err := writeFile(dom.ConfigYAML(), body, layout.PublicFileMode); err != nil {
+	if err := writeFile(dom.AuthorityYAML(), body, layout.PublicFileMode); err != nil {
 		return err
 	}
 	return writeFile(dom.GitIgnore(), []byte(gitIgnoreBody), layout.PublicFileMode)
@@ -198,9 +198,9 @@ func writeAuthority(auth layout.Authority, a *identity.Authority) error {
 	return syncDir(auth.Dir())
 }
 
-// writeDeployment lays down the consumable subtree: trust anchors, the
+// writeBundle lays down the consumable subtree: trust anchors, the
 // bootstrap credential, empty badge directories, and broker material.
-func writeDeployment(dep layout.Deployment, a *identity.Authority, name string, policy Policy, sans []string) error {
+func writeBundle(dep layout.Bundle, a *identity.Authority, name string, policy Policy, sans []string) error {
 	verifier, err := identity.EncodeVerifier(a.BadgeVerifier())
 	if err != nil {
 		return err
@@ -241,12 +241,12 @@ func writeDeployment(dep layout.Deployment, a *identity.Authority, name string, 
 		return err
 	}
 
-	snapshot := deploymentDocument{Version: schemaVersion, Domain: name, TLS: encodePolicy(policy)}
-	body, err := marshalDocument("deployment/deployment.yaml", &snapshot)
+	snapshot := bundleDocument{Version: schemaVersion, Domain: name, TLS: encodePolicy(policy)}
+	body, err := marshalDocument("bundle/bundle.yaml", &snapshot)
 	if err != nil {
 		return err
 	}
-	if err := writeFile(dep.DeploymentYAML(), body, layout.PublicFileMode); err != nil {
+	if err := writeFile(dep.BundleYAML(), body, layout.PublicFileMode); err != nil {
 		return err
 	}
 	return syncDir(dep.Dir())
@@ -256,7 +256,7 @@ func writeDeployment(dep layout.Deployment, a *identity.Authority, name string, 
 // requires client certificates, its keypair. Both expire with the CA: there
 // is no bootstrap reissue, so a ninety-day credential would make the domain
 // unrecoverable after ninety days.
-func writeBootstrap(dep layout.Deployment, a *identity.Authority, policy Policy) error {
+func writeBootstrap(dep layout.Bundle, a *identity.Authority, policy Policy) error {
 	creds, err := a.IssueBootstrapCredential()
 	if err != nil {
 		return err
@@ -287,7 +287,7 @@ func writeBootstrap(dep layout.Deployment, a *identity.Authority, policy Policy)
 
 // writeBrokerMaterial persists what the broker itself needs: its server
 // keypair, the NATS trust chain, and the posture file.
-func writeBrokerMaterial(dep layout.Deployment, a *identity.Authority, policy Policy, sans []string) error {
+func writeBrokerMaterial(dep layout.Bundle, a *identity.Authority, policy Policy, sans []string) error {
 	certPEM, keyPEM, err := a.IssueServerCertificate(sans)
 	if err != nil {
 		return err
@@ -326,7 +326,7 @@ func writeBrokerMaterial(dep layout.Deployment, a *identity.Authority, policy Po
 	// so this tree resolves identically wherever it is mounted.
 	bs := brokerSecurityDocument{Version: schemaVersion, SystemAccount: a.Trust.SystemAccountPublicKey}
 	bs.TLS.ClientAuthRequired = policy.ClientAuthRequired
-	body, err := marshalDocument("deployment/broker/broker-auth.yaml", &bs)
+	body, err := marshalDocument("bundle/broker/broker-auth.yaml", &bs)
 	if err != nil {
 		return err
 	}
