@@ -32,7 +32,6 @@ func aliveInDir(ctx context.Context, dir string, probe func(context.Context, Ins
 	return isAlive(pid), nil
 }
 
-
 type typedFields struct {
 	kind                       string
 	launchIdentifier           string

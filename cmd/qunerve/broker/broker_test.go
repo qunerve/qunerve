@@ -560,33 +560,39 @@ func TestCmdRestartHoldsOneLockAcrossStopAndStart(t *testing.T) {
 	t.Cleanup(func() { stopBroker(dir, true) }) //nolint:errcheck // best-effort
 
 	ws := ibroker.NewWorkspace(dir)
-	probeDone := make(chan struct{}, 1)
+	var acquired time.Time
+	probeDone := make(chan struct{})
 	go func() {
+		defer close(probeDone)
 		// A head start so cmdRestart acquires the lock first; otherwise
 		// this probe could win the initial race before restart even
 		// begins, proving nothing about restart's own locking.
 		time.Sleep(50 * time.Millisecond)
 		unlock, err := ibroker.Lock(ws)
+		acquired = time.Now()
 		if err == nil {
 			unlock() //nolint:errcheck
 		}
-		probeDone <- struct{}{}
 	}()
 
 	if err := cmdRestart(nil); err != nil {
 		t.Fatalf("cmdRestart() = %v, want success", err)
 	}
+	returned := time.Now()
+	<-probeDone // also publishes the probe's write to acquired
 
-	select {
-	case <-probeDone:
-		t.Fatal("a concurrent Lock attempt already acquired (and released) the project lock by the time cmdRestart returned — restart released the lock between stop and start instead of holding one continuous lock across both")
-	default:
-		// Correct: the probe is still blocked on Lock, which only
-		// becomes available once cmdRestart's own deferred unlock runs —
-		// it has not had a scheduling chance to resume and send on
-		// probeDone yet.
+	// The probe starts waiting while restart is still mid-sequence, so a
+	// restart that released its lock between stop and start would hand the
+	// lock over long before returning — by the whole duration of its own
+	// start, which includes launching a broker child and waiting for it to
+	// report ready. Holding one lock throughout instead leaves the probe
+	// blocked until restart's deferred unlock, microseconds before it
+	// returns. The tolerance separates those two outcomes without depending
+	// on which goroutine the scheduler resumes first.
+	if gap := returned.Sub(acquired); gap > 5*time.Millisecond {
+		t.Fatalf("a concurrent Lock attempt acquired the project lock %v before cmdRestart returned — "+
+			"restart released the lock between stop and start instead of holding one continuous lock across both", gap)
 	}
-	<-probeDone // drain so the probe goroutine doesn't leak past the test
 }
 
 // TestStartSucceedsWithAnUnbadgedSidecarDeclared proves broker-scoped

@@ -2,12 +2,12 @@
 // root containing project/ (portable configuration), root-local .qunerve/
 // runtime state, and, when local auth is used, auth/ (the local authority and
 // its delivered artifacts).
-// It is the explicit, privileged exception to the project-side boundary the
-// Makefile's auth-import-check enforces: it reaches both internal/project
-// and authority material (internal/auth/workspace,
-// internal/auth/identity), which cmd/qunerve/project and internal/project
-// themselves may never do; setup-import-check verifies that exception against
-// the project-side package tree.
+// It is the one package allowed to reach both internal/project and authority
+// material (internal/auth/workspace, internal/auth/identity). Project-side
+// code — cmd/qunerve/project and internal/project — must never reach
+// authority material, and must never import this package either, since doing
+// so would give it that reach indirectly. Composing the two is the whole
+// reason this package exists, so the exception stops here.
 //
 // Every mutation of one Qunerve root runs under internal/fstx's transaction
 // lock, so two setup commands targeting the same root never interleave.

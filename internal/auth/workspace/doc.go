@@ -9,6 +9,6 @@
 // resulting bundle/ tree.
 //
 // Because it holds and uses signing material, no project-side code may import
-// this package. The import-graph check in the Makefile enforces that rather
-// than leaving it to review.
+// this package. That rule is enforced mechanically against the project-side
+// package tree, so a new import cannot quietly open the boundary.
 package workspace

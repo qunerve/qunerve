@@ -37,7 +37,9 @@ jobs:
         run: make vet
 
       - name: Check dependency directions
-        run: make engine-import-check security-import-check sdk-import-check
+        run: >
+          make engine-import-check lifecycle-import-check auth-import-check
+          setup-import-check sdk-import-check
 
       - name: Check module files
         run: |
