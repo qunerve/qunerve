@@ -77,12 +77,11 @@ func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, na
 	if err != nil {
 		return fmt.Errorf("create staging directory: %w", err)
 	}
-	published := false
-	defer func() {
-		if !published {
-			os.RemoveAll(staging)
-		}
-	}()
+	// The staging directory only holds artifacts until their two subtrees have
+	// been moved into the declared domain. It must never survive a successful
+	// issuance: its remaining config.yaml would make the parent Qunerve root
+	// look foreign to a later setup command.
+	defer os.RemoveAll(staging)
 	if err := os.Chmod(staging, layout.DirMode); err != nil {
 		return fmt.Errorf("restrict staging directory: %w", err)
 	}
@@ -125,6 +124,5 @@ func stageAndPublishDeclaredDomain(dir string, authority *identity.Authority, na
 			return err
 		}
 	}
-	published = true
 	return nil
 }

@@ -3,6 +3,7 @@ package workspace
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/qunerve/qunerve/internal/auth/layout"
@@ -39,6 +40,16 @@ func TestCreateFromDeclarationGeneratesAComparableDomain(t *testing.T) {
 	}
 	if dom.Policy != (Policy{ClientAuthRequired: false, PeeringIdentities: true}) {
 		t.Errorf("Policy = %+v, unexpected", dom.Policy)
+	}
+
+	entries, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil {
+		t.Fatalf("read declaration parent: %v", err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "."+filepath.Base(dir)+".staging-") {
+			t.Errorf("successful declaration left staging directory %s", entry.Name())
+		}
 	}
 }
 
