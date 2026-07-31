@@ -7,8 +7,10 @@ import (
 
 	"github.com/qunerve/qunerve/cmd/qunerve/auth"
 	"github.com/qunerve/qunerve/cmd/qunerve/broker"
-	"github.com/qunerve/qunerve/cmd/qunerve/project"
+	"github.com/qunerve/qunerve/cmd/qunerve/ctl"
 	"github.com/qunerve/qunerve/cmd/qunerve/setup"
+	"github.com/qunerve/qunerve/cmd/qunerve/sidecar"
+	"github.com/qunerve/qunerve/cmd/qunerve/status"
 )
 
 // Injected at build time via -ldflags (see Makefile). Resolved against
@@ -82,13 +84,13 @@ func run(args []string, stdout io.Writer) error {
 	case "auth":
 		return auth.Run(args[1:])
 	case "sidecar":
-		return project.RunSidecar(args[1:])
+		return sidecar.Run(args[1:])
 	case "broker":
 		return broker.Run(args[1:])
 	case "ctl":
-		return project.RunCtl(args[1:])
+		return ctl.Run(args[1:])
 	case "status":
-		return project.RunStatus(args[1:])
+		return status.Run(args[1:])
 	case "version":
 		renderVersion(stdout, currentBuildMetadata())
 		return nil

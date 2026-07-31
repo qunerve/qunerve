@@ -1,4 +1,4 @@
-package project
+package sidecar
 
 import (
 	"os"
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/clitest"
 )
 
 func TestControlStatusStartingWithinGrace(t *testing.T) {
@@ -33,7 +34,7 @@ func TestControlStatusUnreachableAfterGrace(t *testing.T) {
 }
 
 func TestControlStatusUnreachableForRealConfigNoServer(t *testing.T) {
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	in := cliprocess.Instance{
 		ID:         "payment",
 		ConfigPath: encodeInstancePointer(projectDir, "payment", testInstanceToken),
@@ -49,7 +50,7 @@ func TestControlStatusUnreachableForRealConfigNoServer(t *testing.T) {
 
 func TestCmdSidecarPSListsRegisteredInstances(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerLiveInstance(t, "payment", projectDir, "payment")
 	registerDeadInstance(t, "checkout", projectDir, "payment")
 
@@ -60,7 +61,7 @@ func TestCmdSidecarPSListsRegisteredInstances(t *testing.T) {
 
 func TestStopInstanceRejectsNotRunning(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerDeadInstance(t, "checkout", projectDir, "payment")
 
 	err := stopInstance("checkout", false, 200*time.Millisecond, 20*time.Millisecond)
@@ -71,7 +72,7 @@ func TestStopInstanceRejectsNotRunning(t *testing.T) {
 
 func TestStopInstanceSucceedsOnCleanDeregister(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerLiveInstance(t, "payment", projectDir, "payment")
 
 	// Simulate the instance's own graceful shutdown completing shortly
@@ -92,7 +93,7 @@ func TestStopInstanceSucceedsOnCleanDeregister(t *testing.T) {
 
 func TestStopInstanceTimesOutWithoutForce(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerLiveInstance(t, "payment", projectDir, "payment")
 	// Nothing deregisters it: the process is alive and won't remove its
 	// own tracked state on SIGTERM (no daemon logic behind this test
@@ -106,7 +107,7 @@ func TestStopInstanceTimesOutWithoutForce(t *testing.T) {
 
 func TestStopInstanceForceKillsAndDeregisters(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerLiveInstance(t, "payment", projectDir, "payment")
 
 	if err := stopInstance("payment", true, 100*time.Millisecond, 20*time.Millisecond); err != nil {
@@ -127,7 +128,7 @@ func TestStopInstanceForceKillsAndDeregisters(t *testing.T) {
 // bare PID, and the unrelated process at that PID must be left alone.
 func TestStopInstanceRefusesWhenControlSocketUnreachable(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	_, marker := registerLiveInstanceWithSignalMarker(t, "payment", projectDir, "payment", testInstanceToken)
 	backdateInstance(t, "payment") // past startupGrace: no fake control server bound
 
@@ -148,8 +149,8 @@ func TestStopInstanceRefusesWhenControlSocketUnreachable(t *testing.T) {
 // unrelated process. stop must still refuse.
 func TestStopInstanceRefusesOnInstanceIDMismatch(t *testing.T) {
 	setRunDir(t)
-	socketPath := shortSocketPath(t, "payment")
-	projectDir := insecureProjectFixtureWithSocket(t, "payment", socketPath)
+	socketPath := clitest.ShortSocketPath(t, "payment")
+	projectDir := clitest.InsecureProjectFixtureWithSocket(t, "payment", socketPath)
 	_, marker := registerLiveInstanceWithSignalMarker(t, "payment", projectDir, "payment", "the-real-token")
 	backdateInstance(t, "payment")
 
@@ -170,7 +171,7 @@ func TestStopInstanceRefusesOnInstanceIDMismatch(t *testing.T) {
 // with, stop must still be able to signal it.
 func TestStopInstanceSignalsWhenLaunchIdentityVerified(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerLiveInstanceWithToken(t, "payment", projectDir, "payment", "the-real-token")
 	backdateInstance(t, "payment")
 
@@ -192,7 +193,7 @@ func TestStopInstanceSignalsWhenLaunchIdentityVerified(t *testing.T) {
 // would let a PID reused within that same window go unverified.
 func TestStopInstanceNeverBypassesVerificationWithinGrace(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	_, marker := registerLiveInstanceWithSignalMarker(t, "payment", projectDir, "payment", testInstanceToken)
 	// Deliberately not backdated: this instance was just registered, still
 	// well inside startupGrace.
@@ -217,7 +218,7 @@ func TestStopInstanceNeverBypassesVerificationWithinGrace(t *testing.T) {
 // in for that race; it must survive — SIGKILL must never reach it.
 func TestStopInstanceForceNeverSignalsAfterConcurrentDeregister(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	cmd := registerLiveInstanceIgnoringTerm(t, "payment", projectDir, "payment", testInstanceToken)
 
 	// timeout (50ms) < poll (200ms): waitDeregistered checks once, near
@@ -263,7 +264,7 @@ func TestStopInstanceForceNeverSignalsAfterConcurrentDeregister(t *testing.T) {
 // signaled or deregistered by this call.
 func TestStopInstanceForceNeverSignalsAfterIDReuseByARelaunch(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	originalCmd := registerLiveInstanceIgnoringTerm(t, "payment", projectDir, "payment", "original-token")
 
 	// Same blind window as TestStopInstanceForceNeverSignalsAfterConcurrentDeregister:
@@ -340,7 +341,7 @@ func TestResolveSocketPathJoinsRelativePathAgainstProjectDir(t *testing.T) {
 
 func TestCmdSidecarRmRemovesStoppedInstance(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerDeadInstance(t, "checkout", projectDir, "payment")
 
 	if err := cmdSidecarRm([]string{"checkout"}); err != nil {
@@ -353,7 +354,7 @@ func TestCmdSidecarRmRemovesStoppedInstance(t *testing.T) {
 
 func TestCmdSidecarRmRefusesLiveInstance(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 	registerLiveInstance(t, "payment", projectDir, "payment")
 
 	if err := cmdSidecarRm([]string{"payment"}); err == nil {

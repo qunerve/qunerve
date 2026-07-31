@@ -15,7 +15,7 @@ import (
 
 // startHealthServer starts a real HealthServer at a socket path under
 // t.TempDir(), waits for it to actually bind, and returns it along with a
-// dialed client — mirroring cmd/qunerve/project's own
+// dialed client — mirroring cmd/qunerve/sidecar's own
 // startFakeControlErr/dialSidecarControl pattern for the sidecar control
 // socket.
 func startHealthServer(t *testing.T, identity Identity) (*HealthServer, brokerv1.BrokerControlClient) {
@@ -23,7 +23,7 @@ func startHealthServer(t *testing.T, identity Identity) (*HealthServer, brokerv1
 	// A short, fixed-length prefix rather than t.TempDir() directly: the
 	// Unix domain socket path length limit (macOS's sun_path) is easy to
 	// exceed once a deeply nested test name is embedded in the path — the
-	// same workaround test/e2e and cmd/qunerve/project's own control-socket
+	// same workaround test/e2e and cmd/qunerve/sidecar's own control-socket
 	// tests already use.
 	dir, err := os.MkdirTemp("/tmp", "qbrokerhealth")
 	if err != nil {

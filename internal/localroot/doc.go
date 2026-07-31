@@ -4,8 +4,9 @@
 // its delivered artifacts).
 // It is the one package allowed to reach both internal/project and authority
 // material (internal/auth/workspace, internal/auth/identity). Project-side
-// code — cmd/qunerve/project and internal/project — must never reach
-// authority material, and must never import this package either, since doing
+// code — the command packages under cmd/qunerve and internal/project — must
+// never reach authority material, and must never import this package either,
+// since doing
 // so would give it that reach indirectly. Composing the two is the whole
 // reason this package exists, so the exception stops here.
 //

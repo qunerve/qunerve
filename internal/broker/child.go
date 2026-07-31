@@ -153,7 +153,7 @@ func verifyRegistrationMatch(in cliprocess.Instance, args ChildArgs) error {
 // elapses. Only cliprocess.ErrNotFound ("nothing claimed yet") and
 // cliprocess.ErrPendingFinalization ("claimed, Finalize just has not run
 // yet") are retried — the same generic cliprocess.Claim/Finalize
-// mechanism cmd/qunerve/project's sidecar commands already use for this
+// mechanism cmd/qunerve/sidecar's commands already use for this
 // purpose. Any other error (permission denied, a corrupt pid file or
 // config) is surfaced immediately instead — retrying it for the full
 // deadline would only delay reporting a problem polling can never fix.
@@ -202,7 +202,7 @@ var errStoppedDuringStartup = errors.New("stopped during startup")
 //
 // Factored out of RunChild so this race is directly testable without
 // going through RunChild's own blocking post-readiness wait, which —
-// like cmd/qunerve/project's runSidecarDaemon — has no clean way to stop
+// like cmd/qunerve/sidecar's runSidecarDaemon — has no clean way to stop
 // itself from within the same test process.
 func waitReadyOrStop(svc *Service, sigChan <-chan os.Signal, deadline time.Duration) error {
 	cancel := make(chan struct{})
@@ -276,7 +276,7 @@ func shutdownAndWait(svc *Service) error {
 // (cliprocess.DeregisterIfMatches).
 //
 // The parent is responsible for actually detaching this process into its
-// own session (SysProcAttr.Setsid, matching cmd/qunerve/project's
+// own session (SysProcAttr.Setsid, matching cmd/qunerve/sidecar's
 // runSidecarDetached for sidecars) before it ever reaches this function;
 // RunChild itself assumes no controlling terminal and never reads stdin.
 func RunChild(args ChildArgs, logOutput io.Writer) error {

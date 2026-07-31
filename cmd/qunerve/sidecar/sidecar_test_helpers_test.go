@@ -1,4 +1,4 @@
-package project
+package sidecar
 
 import (
 	"context"
@@ -23,7 +23,7 @@ func setRunDir(t *testing.T) {
 }
 
 // chdir changes the working directory to dir for the duration of the
-// test — discoverProjectDir resolves the project from the working
+// test — DiscoverDir resolves the project from the working
 // directory, the same way `deployment bind` does.
 func chdir(t *testing.T, dir string) {
 	t.Helper()
@@ -41,47 +41,6 @@ func chdir(t *testing.T, dir string) {
 // one declared sidecar, requiring no security domain — enough for the
 // process-management tests (start/detach/ps/stop/restart), which exercise
 // cliprocess plumbing rather than security resolution.
-func insecureProjectFixture(t *testing.T, sidecarName string) string {
-	t.Helper()
-	return insecureProjectFixtureWithSocket(t, sidecarName, "")
-}
-
-// insecureProjectFixtureWithSocket is insecureProjectFixture with an
-// explicit ipc_socket_path. Every process-management test now needs its
-// declared socket to actually be bindable — stopInstance/restart always
-// verify launch identity through it, with no bypass — so the default
-// (empty) case uses shortSocketPath rather than a path under t.TempDir():
-// t.TempDir()'s own path already embeds the test's name, which combined
-// with a ".qunerve/run/<name>.sock" suffix routinely exceeds macOS's
-// sun_path length limit (the same failure mode already worked around in
-// test/e2e and sidecar_daemon_test.go's real-broker test).
-func insecureProjectFixtureWithSocket(t *testing.T, sidecarName, socketPath string) string {
-	t.Helper()
-	dir := t.TempDir()
-	qunerveYAML := "version: 1\nname: example\nauth: none\nbroker:\n  client_url: nats://127.0.0.1:4222\n"
-	if err := os.WriteFile(filepath.Join(dir, "qunerve.yaml"), []byte(qunerveYAML), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "sidecars"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if socketPath == "" {
-		socketPath = shortSocketPath(t, sidecarName)
-	}
-	body := "node:\n  id: " + sidecarName + "\n  ipc_socket_path: " + socketPath + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "sidecars", sidecarName+".yaml"), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
-
-// fakeDaemon builds a tiny shell-script stand-in for the qunerve binary's
-// --internal-child behavior, for exercising runSidecarDetached's
-// re-exec/PID/log plumbing without a real broker connection. It ignores
-// every argument except --name, and on SIGTERM removes its own instance
-// directory before exiting — mimicking cmdSidecarStart's deferred
-// cliprocess.Deregister — so stop/restart's "wait for deregistration" has
-// something real to observe.
 func fakeDaemon(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake-qunerve")
@@ -361,16 +320,6 @@ func backdateInstance(t *testing.T, id string) {
 
 // shortSocketPath returns a socket path short enough to stay under macOS's
 // sun_path length limit regardless of the calling test's own name.
-func shortSocketPath(t *testing.T, name string) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "qsock")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	return filepath.Join(dir, name+".sock")
-}
-
 // fakeControlServerInstanceID implements runtimev1.QunerveRuntimeServer,
 // answering Status with a fixed, canned instance_id — standing in for a
 // real sidecar's control socket in tests that need verifyLaunchIdentity to

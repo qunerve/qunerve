@@ -1,10 +1,8 @@
-package project
+package sidecar
 
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,7 +13,7 @@ import (
 const SidecarUsage = "usage: qunerve sidecar <new|validate|start|ps|logs|restart|stop|rm> [flags]"
 
 // RunSidecar dispatches a `qunerve sidecar ...` invocation.
-func RunSidecar(args []string) error {
+func Run(args []string) error {
 	if len(args) == 0 {
 		return errors.New(SidecarUsage)
 	}
@@ -41,22 +39,6 @@ func RunSidecar(args []string) error {
 	}
 }
 
-// discoverProjectDir finds the project this invocation runs inside: the
-// current working directory, required to contain qunerve.yaml. Every
-// sidecar command runs from inside its project, the same way `deployment
-// bind` discovers its project — never from a path argument, and never by
-// searching parent directories.
-func discoverProjectDir() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", fmt.Errorf("determine working directory: %w", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "qunerve.yaml")); err != nil {
-		return "", fmt.Errorf("%s: no qunerve.yaml found; sidecar commands run inside a project", dir)
-	}
-	return dir, nil
-}
-
 // cmdSidecarNew implements `qunerve sidecar new <name>`. It writes only the
 // sidecar's project declaration and creates no auth material. The
 // auth domain issues its badge separately through
@@ -70,7 +52,7 @@ func cmdSidecarNew(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve sidecar new <name>", args[1])
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("sidecar")
 	if err != nil {
 		return err
 	}
@@ -100,7 +82,7 @@ func cmdSidecarValidate(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve sidecar validate <name>", args[1])
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("sidecar")
 	if err != nil {
 		return err
 	}

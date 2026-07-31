@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	iproject "github.com/qunerve/qunerve/internal/project"
+
 	"github.com/qunerve/qunerve/internal/broker/lifecycle"
 )
 
@@ -22,7 +24,7 @@ func cmdStatus(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker status", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}
@@ -51,7 +53,7 @@ func cmdStatus(args []string) error {
 	return nil
 }
 
-// logsPollInterval/logsPollBackoffMax mirror cmd/qunerve/project's own
+// logsPollInterval/logsPollBackoffMax mirror cmd/qunerve/sidecar's own
 // `sidecar logs -f` tailing cadence.
 const logsPollInterval = 200 * time.Millisecond
 const logsPollBackoffMax = 2 * time.Second
@@ -75,7 +77,7 @@ func cmdLogs(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker logs [-f]", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}
@@ -101,7 +103,7 @@ func cmdLogs(args []string) error {
 }
 
 // tailFollow polls f for bytes appended after the current read position,
-// copying them to w as they appear. Mirrors cmd/qunerve/project's own
+// copying them to w as they appear. Mirrors cmd/qunerve/sidecar's own
 // tailFollow — never re-reads from the start of the file, and backs off
 // its poll interval when a tick finds nothing.
 func tailFollow(f *os.File, w io.Writer) error {
@@ -133,7 +135,7 @@ func cmdStop(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker stop [--force]", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}
@@ -165,7 +167,7 @@ func cmdRestart(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker restart", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}
@@ -180,7 +182,7 @@ func cmdRestart(args []string) error {
 }
 
 // reorderBoolFlags moves any argument matching one of the given boolean
-// flag names to the front of args. Mirrors cmd/qunerve/project's own
+// flag names to the front of args. Mirrors cmd/qunerve/sidecar's own
 // reorderBoolFlags — flag.FlagSet only parses flags up to the first
 // non-flag token, so without this a boolean flag given after a
 // command's own arguments would be silently misparsed.

@@ -1,14 +1,16 @@
-package project
+package sidecar
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/qunerve/qunerve/internal/clitest"
 )
 
 func TestCmdSidecarNewDeclaresSidecar(t *testing.T) {
-	dir := insecureProjectFixture(t, "existing")
+	dir := clitest.InsecureProjectFixture(t, "existing")
 	chdir(t, dir)
 
 	if err := cmdSidecarNew([]string{"api"}); err != nil {
@@ -24,7 +26,7 @@ func TestCmdSidecarNewDeclaresSidecar(t *testing.T) {
 }
 
 func TestCmdSidecarNewRefusesToOverwrite(t *testing.T) {
-	dir := insecureProjectFixture(t, "api")
+	dir := clitest.InsecureProjectFixture(t, "api")
 	chdir(t, dir)
 
 	if err := cmdSidecarNew([]string{"api"}); err == nil {
@@ -41,7 +43,7 @@ func TestCmdSidecarNewRequiresAProject(t *testing.T) {
 }
 
 func TestCmdSidecarValidateChecksTheDeclaration(t *testing.T) {
-	dir := insecureProjectFixture(t, "api")
+	dir := clitest.InsecureProjectFixture(t, "api")
 	chdir(t, dir)
 
 	if err := cmdSidecarValidate([]string{"api"}); err != nil {
@@ -55,7 +57,7 @@ func TestCmdSidecarValidateChecksTheDeclaration(t *testing.T) {
 // corrupted declaration itself in that mode, not only under
 // auth: required.
 func TestCmdSidecarValidateCatchesBadDeclarationUnderSecurityNone(t *testing.T) {
-	dir := insecureProjectFixture(t, "api")
+	dir := clitest.InsecureProjectFixture(t, "api")
 	if err := os.WriteFile(filepath.Join(dir, "sidecars", "api.yaml"),
 		[]byte("node:\n  id: wrong\n  ipc_socket_path: x.sock\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -68,7 +70,7 @@ func TestCmdSidecarValidateCatchesBadDeclarationUnderSecurityNone(t *testing.T) 
 }
 
 func TestCmdSidecarValidateRejectsUndeclaredSidecar(t *testing.T) {
-	dir := insecureProjectFixture(t, "api")
+	dir := clitest.InsecureProjectFixture(t, "api")
 	chdir(t, dir)
 
 	if err := cmdSidecarValidate([]string{"worker"}); err == nil {
@@ -77,7 +79,7 @@ func TestCmdSidecarValidateRejectsUndeclaredSidecar(t *testing.T) {
 }
 
 func TestCmdSidecarStartForegroundFailsFastOnUndeclaredSidecar(t *testing.T) {
-	dir := insecureProjectFixture(t, "api")
+	dir := clitest.InsecureProjectFixture(t, "api")
 	chdir(t, dir)
 
 	if err := cmdSidecarStart([]string{"does-not-exist"}); err == nil {
@@ -91,5 +93,5 @@ func TestCmdSidecarStartForegroundFailsFastOnUndeclaredSidecar(t *testing.T) {
 // which drives runSidecarDaemon directly against a real NATS test server
 // and confirms the IPC socket binds, mirroring how internal/compose's own
 // tests are the ones that prove RuntimeConfig produces a working
-// connection; cmd/qunerve/project's job is proving correct resolution and
+// connection; cmd/qunerve/sidecar's job is proving correct resolution and
 // dispatch, not re-proving compose.NewRuntime's own connectivity.

@@ -70,7 +70,13 @@ test-lifecycle-import-check-fails:
 # between producers and consumers would be documentation only, and the rule
 # that project-side commands never read authority material would rest on
 # reviewers noticing an import line.
-PROJECT_SIDE := ./cmd/qunerve/project/... ./internal/project/...
+# Authority-side packages legitimately reach signing material: auth issues it,
+# and setup composes project creation with local authority creation. Every
+# other cmd/qunerve package, plus internal/project, is project-side and is
+# derived rather than listed, so a command package added later is covered the
+# moment it exists and exempting one is a visible edit here.
+AUTHORITY_SIDE_CMD := auth setup
+PROJECT_SIDE = $(addsuffix ...,$(filter-out $(addprefix ./cmd/qunerve/,$(addsuffix /,$(AUTHORITY_SIDE_CMD))),$(sort $(dir $(wildcard ./cmd/qunerve/*/*.go))))) ./internal/project/...
 DOMAIN_ONLY := github.com/qunerve/qunerve/internal/auth/workspace|github.com/qunerve/qunerve/internal/auth/identity
 
 auth-import-check:

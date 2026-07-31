@@ -1,4 +1,4 @@
-package project
+package ctl
 
 import (
 	"errors"
@@ -20,7 +20,7 @@ const CtlUsage = "usage: qunerve ctl <name> <validate|status>"
 // Ctl currently provides identity validation and status only. Named-context
 // storage and live control-plane mutations require an operator NATS client and
 // are intentionally outside this command's current surface.
-func RunCtl(args []string) error {
+func Run(args []string) error {
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") {
 		return errors.New(CtlUsage)
 	}
@@ -39,7 +39,7 @@ func cmdCtlValidate(name string, args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("unexpected argument %q\n%s", args[0], CtlUsage)
 	}
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("ctl")
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func cmdCtlStatus(name string, args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("unexpected argument %q\n%s", args[0], CtlUsage)
 	}
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("ctl")
 	if err != nil {
 		return err
 	}

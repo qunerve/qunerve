@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 
+	iproject "github.com/qunerve/qunerve/internal/project"
+
 	ibroker "github.com/qunerve/qunerve/internal/broker"
 )
 
@@ -28,7 +30,7 @@ func cmdStart(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker start", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}

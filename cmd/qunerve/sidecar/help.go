@@ -1,4 +1,4 @@
-package project
+package sidecar
 
 import (
 	"fmt"
@@ -95,47 +95,7 @@ Refuses on a live instance rather than orphaning a still-running
 process's tracked state.
 `
 
-const ctlHelpText = `Validate and inspect an operator identity.
-
-Usage:
-  qunerve ctl <name> validate
-  qunerve ctl <name> status
-
-Must run from inside a project directory. <name> names an operator
-resolved through this project's own auth binding.
-
-Run 'qunerve help ctl <command>' for command-specific help.
-`
-
-const ctlValidateHelpText = `Validate a named operator's identity.
-
-Usage:
-  qunerve ctl <name> validate
-
-Must run from inside a project directory.
-`
-
-const ctlStatusHelpText = `Report a named operator's own resolution.
-
-Usage:
-  qunerve ctl <name> status
-
-Must run from inside a project directory. Reports the deployment it
-names and the broker it would reach — never a credential, private key,
-badge payload, or JWT body.
-`
-
-const statusHelpText = `Inspect project auth resolution.
-
-Usage:
-  qunerve status
-
-Must run from inside a project directory. Performs no write.
-`
-
-// SidecarHelp writes sidecar's own scoped help for path — the command
-// words following "sidecar" — to w.
-func SidecarHelp(w io.Writer, path []string) error {
+func Help(w io.Writer, path []string) error {
 	if len(path) == 0 {
 		fmt.Fprint(w, sidecarHelpText)
 		return nil
@@ -176,31 +136,3 @@ func SidecarHelp(w io.Writer, path []string) error {
 // incomplete or syntax-only path as an error: an operator name alone,
 // with no action yet, is not a mistake — it just has not said which
 // action it wants yet, and ctl's own help already describes both.
-func CtlHelp(w io.Writer, path []string) error {
-	action := ""
-	switch {
-	case len(path) >= 1 && (path[0] == "validate" || path[0] == "status"):
-		action = path[0]
-	case len(path) >= 2 && (path[1] == "validate" || path[1] == "status"):
-		action = path[1]
-	}
-	switch action {
-	case "validate":
-		fmt.Fprint(w, ctlValidateHelpText)
-	case "status":
-		fmt.Fprint(w, ctlStatusHelpText)
-	default:
-		fmt.Fprint(w, ctlHelpText)
-	}
-	return nil
-}
-
-// StatusHelp writes status's own scoped help to w. status has no
-// subcommands, so any trailing path segments are ignored rather than
-// treated as invalid, the same way a leaf command's own leaf arguments
-// are ignored everywhere else once the dispatch level itself — here,
-// immediately — is identified.
-func StatusHelp(w io.Writer, path []string) error {
-	fmt.Fprint(w, statusHelpText)
-	return nil
-}

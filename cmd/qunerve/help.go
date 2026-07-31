@@ -6,8 +6,10 @@ import (
 
 	"github.com/qunerve/qunerve/cmd/qunerve/auth"
 	"github.com/qunerve/qunerve/cmd/qunerve/broker"
-	"github.com/qunerve/qunerve/cmd/qunerve/project"
+	"github.com/qunerve/qunerve/cmd/qunerve/ctl"
 	"github.com/qunerve/qunerve/cmd/qunerve/setup"
+	"github.com/qunerve/qunerve/cmd/qunerve/sidecar"
+	"github.com/qunerve/qunerve/cmd/qunerve/status"
 )
 
 // rootUsageHint is appended to an unrecognized top-level command — the
@@ -106,11 +108,11 @@ func routeHelp(w io.Writer, path []string) error {
 	case "auth":
 		return auth.Help(w, path[1:])
 	case "sidecar":
-		return project.SidecarHelp(w, path[1:])
+		return sidecar.Help(w, path[1:])
 	case "ctl":
-		return project.CtlHelp(w, path[1:])
+		return ctl.Help(w, path[1:])
 	case "status":
-		return project.StatusHelp(w, path[1:])
+		return status.Help(w, path[1:])
 	case "broker":
 		return broker.Help(w, path[1:])
 	case "version":

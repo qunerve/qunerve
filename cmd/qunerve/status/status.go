@@ -1,4 +1,4 @@
-package project
+package status
 
 import (
 	"errors"
@@ -16,11 +16,11 @@ const StatusUsage = "usage: qunerve status"
 // and every unused badge on either side — without repairing or writing
 // anything. Nothing printed here is a credential, private key, badge payload,
 // or JWT body.
-func RunStatus(args []string) error {
+func Run(args []string) error {
 	if len(args) != 0 {
 		return errors.New(StatusUsage)
 	}
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("status")
 	if err != nil {
 		return err
 	}

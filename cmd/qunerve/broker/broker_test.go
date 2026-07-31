@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 }
 
 // setRunDir isolates cliprocess's run directory to a fresh temp dir per
-// test, mirroring cmd/qunerve/project's own test helper.
+// test, mirroring cmd/qunerve/sidecar's own test helper.
 func setRunDir(t *testing.T) {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "qbrokerrun")
@@ -56,7 +56,7 @@ func setRunDir(t *testing.T) {
 }
 
 // chdir changes the working directory to dir for the duration of the
-// test — discoverProjectDir resolves the project from the working
+// test — DiscoverDir resolves the project from the working
 // directory.
 func chdir(t *testing.T, dir string) {
 	t.Helper()
@@ -101,7 +101,7 @@ func brokerProjectFixture(t *testing.T) (dir string, port int) {
 	}
 	t.Cleanup(func() { os.RemoveAll(parent) })
 	// Resolved via EvalSymlinks: macOS's /tmp is itself a symlink to
-	// /private/tmp, and os.Getwd() (which discoverProjectDir calls, once
+	// /private/tmp, and os.Getwd() (which DiscoverDir calls, once
 	// this test has chdir'd into the fixture) reports the resolved path —
 	// so brokerInstanceID computed from an unresolved "/tmp/..." path here
 	// would silently disagree with the id status/logs/stop compute from

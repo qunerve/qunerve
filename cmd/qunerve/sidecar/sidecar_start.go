@@ -1,4 +1,4 @@
-package project
+package sidecar
 
 import (
 	"context"
@@ -75,7 +75,7 @@ func cmdSidecarStart(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve sidecar start <name> [--detach]", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("sidecar")
 	if err != nil {
 		return err
 	}

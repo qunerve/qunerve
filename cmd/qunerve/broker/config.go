@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+
+	iproject "github.com/qunerve/qunerve/internal/project"
 )
 
 // ConfigUsage is the one-line summary for `qunerve broker config`.
@@ -40,7 +42,7 @@ func cmdConfigShow(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker config show", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}
@@ -65,7 +67,7 @@ func cmdConfigValidate(args []string) error {
 		return fmt.Errorf("unexpected argument %q\nusage: qunerve broker config validate", fs.Arg(0))
 	}
 
-	projectDir, err := discoverProjectDir()
+	projectDir, err := iproject.DiscoverDir("broker")
 	if err != nil {
 		return err
 	}

@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	ibroker "github.com/qunerve/qunerve/internal/broker"
 	"github.com/qunerve/qunerve/internal/broker/lifecycle"
@@ -65,33 +64,6 @@ func Run(args []string) error {
 	}
 }
 
-// discoverProjectDir finds the project this invocation runs inside: the
-// current working directory, required to contain qunerve.yaml. Mirrors
-// cmd/qunerve/project's own discoverProjectDir — duplicated rather than
-// imported, since that helper is unexported and this package's commands
-// need the identical "run from inside the project" discovery rule
-// sidecar/ctl commands already use.
-func discoverProjectDir() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", fmt.Errorf("determine working directory: %w", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "qunerve.yaml")); err != nil {
-		return "", fmt.Errorf("%s: no qunerve.yaml found; broker commands run inside a project", dir)
-	}
-	return dir, nil
-}
-
-// brokerInstanceID is the cliprocess id this project's single managed
-// broker (one broker process per project) registers under. cliprocess's
-// own run directory (~/.qunerve/run) is
-// shared across every project on the host — not scoped per project — so
-// a fixed literal like "broker" would collide the moment two different
-// projects' brokers were started on the same machine. Deriving the id
-// from the project's own absolute path (SHA-256, truncated — cliprocess
-// ids are capped at 128 characters and must match idPattern) keeps two
-// unrelated projects' brokers apart without either one needing to name
-// itself.
 func brokerInstanceID(projectDir string) string {
 	h := sha256.Sum256([]byte(projectDir))
 	return "broker-" + hex.EncodeToString(h[:])[:16]

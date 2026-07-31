@@ -1,25 +1,26 @@
-package project
+package ctl
 
 import (
 	"testing"
 
 	"github.com/qunerve/qunerve/internal/auth/workspace"
+	"github.com/qunerve/qunerve/internal/clitest"
 )
 
 func TestCmdCtlValidateResolvesTheOperatorBadge(t *testing.T) {
-	dir := realDeploymentFixture(t, workspace.DefaultPolicy())
-	chdir(t, dir)
+	dir := clitest.RealDeploymentFixture(t, workspace.DefaultPolicy())
+	clitest.Chdir(t, dir)
 
-	if err := RunCtl([]string{"local", "validate"}); err != nil {
+	if err := Run([]string{"local", "validate"}); err != nil {
 		t.Fatalf("RunCtl validate: %v", err)
 	}
 }
 
 func TestCmdCtlValidateRejectsUnknownOperator(t *testing.T) {
-	dir := realDeploymentFixture(t, workspace.DefaultPolicy())
-	chdir(t, dir)
+	dir := clitest.RealDeploymentFixture(t, workspace.DefaultPolicy())
+	clitest.Chdir(t, dir)
 
-	if err := RunCtl([]string{"nonexistent", "validate"}); err == nil {
+	if err := Run([]string{"nonexistent", "validate"}); err == nil {
 		t.Fatal("RunCtl validate accepted an operator with no issued badge")
 	}
 }
@@ -27,23 +28,23 @@ func TestCmdCtlValidateRejectsUnknownOperator(t *testing.T) {
 // Ctl resolves only the named operator, so an undeclared or unbadged sidecar
 // must never block operator validation.
 func TestCmdCtlValidateIsUnaffectedByAnUnbadgedSidecar(t *testing.T) {
-	dir := realDeploymentFixture(t, workspace.DefaultPolicy())
+	dir := clitest.RealDeploymentFixture(t, workspace.DefaultPolicy())
 	// A second sidecar declared with no badge issued for it.
-	if err := writeUndeclaredSidecar(dir, "worker"); err != nil {
+	if err := clitest.WriteUndeclaredSidecar(dir, "worker"); err != nil {
 		t.Fatal(err)
 	}
-	chdir(t, dir)
+	clitest.Chdir(t, dir)
 
-	if err := RunCtl([]string{"local", "validate"}); err != nil {
+	if err := Run([]string{"local", "validate"}); err != nil {
 		t.Fatalf("an unbadged sidecar blocked ctl: %v", err)
 	}
 }
 
 func TestCmdCtlStatusReportsDeploymentAndBroker(t *testing.T) {
-	dir := realDeploymentFixture(t, workspace.DefaultPolicy())
-	chdir(t, dir)
+	dir := clitest.RealDeploymentFixture(t, workspace.DefaultPolicy())
+	clitest.Chdir(t, dir)
 
-	if err := RunCtl([]string{"local", "status"}); err != nil {
+	if err := Run([]string{"local", "status"}); err != nil {
 		t.Fatalf("RunCtl status: %v", err)
 	}
 }
@@ -58,8 +59,8 @@ func TestRunCtlRejectsMalformedInvocations(t *testing.T) {
 		{"unknown verb", []string{"local", "bogus"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := RunCtl(tc.args); err == nil {
-				t.Fatalf("RunCtl(%v) = nil, want an error", tc.args)
+			if err := Run(tc.args); err == nil {
+				t.Fatalf("Run(%v) = nil, want an error", tc.args)
 			}
 		})
 	}

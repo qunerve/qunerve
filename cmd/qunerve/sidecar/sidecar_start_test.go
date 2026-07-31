@@ -1,4 +1,4 @@
-package project
+package sidecar
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/clitest"
 )
 
 // processAlive reports whether pid names a running process, via the same
@@ -22,7 +23,7 @@ func processAlive(pid int) bool {
 func TestRunSidecarDetachedRegistersAndPSReportsRunning(t *testing.T) {
 	setRunDir(t)
 	withFakeDaemon(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 
 	if err := runSidecarDetached(projectDir, "payment", "payment"); err != nil {
 		t.Fatalf("runSidecarDetached() = %v, want success", err)
@@ -47,7 +48,7 @@ func TestRunSidecarDetachedRegistersAndPSReportsRunning(t *testing.T) {
 func TestRunSidecarDetachedRejectsDuplicateName(t *testing.T) {
 	setRunDir(t)
 	withFakeDaemon(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 
 	if err := runSidecarDetached(projectDir, "payment", "payment"); err != nil {
 		t.Fatalf("first runSidecarDetached() = %v, want success", err)
@@ -62,7 +63,7 @@ func TestRunSidecarDetachedRejectsDuplicateName(t *testing.T) {
 func TestRunSidecarDetachedRejectsUndeclaredSidecar(t *testing.T) {
 	setRunDir(t)
 	withFakeDaemon(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 
 	if err := runSidecarDetached(projectDir, "does-not-exist", "payment"); err == nil {
 		t.Fatal("runSidecarDetached() with an undeclared sidecar = nil, want an error")
@@ -74,7 +75,7 @@ func TestRunSidecarDetachedRejectsUndeclaredSidecar(t *testing.T) {
 
 func TestCmdSidecarRestartCyclesTheInstance(t *testing.T) {
 	setRunDir(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 
 	// The instance being restarted only needs to be *something* alive
 	// that reacts to being stopped; a plain long-running process plus a
@@ -122,7 +123,7 @@ func TestCmdSidecarRestartCyclesTheInstance(t *testing.T) {
 func TestRunSidecarDetachedKillsLosingChildOnClaimRace(t *testing.T) {
 	setRunDir(t)
 	withFakeDaemon(t)
-	projectDir := insecureProjectFixture(t, "payment")
+	projectDir := clitest.InsecureProjectFixture(t, "payment")
 
 	var winnerPID, loserPID int
 	afterSpawnHook = func(pid int) {

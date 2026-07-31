@@ -30,7 +30,7 @@ func setRunDir(t *testing.T) {
 // control socket. A short /tmp prefix rather than t.TempDir() directly:
 // the Unix domain socket path length limit (macOS's sun_path) is easy to
 // exceed once a deeply nested test name is embedded in the path — the
-// same workaround test/e2e and cmd/qunerve/project's own control-socket
+// same workaround test/e2e and cmd/qunerve/sidecar's own control-socket
 // tests already use.
 func controlSocketPath(t *testing.T) string {
 	t.Helper()
