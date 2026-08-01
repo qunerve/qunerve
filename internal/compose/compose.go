@@ -108,12 +108,38 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 		engine.WithMaxReplyBytes(policy.MaxPayloadBytes),
 	}
 
+	// Caller identity is resolved before the engine is built, for the reason
+	// the admission gate is: verification is installed at construction rather
+	// than patched in, so no invocation is ever served unverified. A runtime
+	// whose deployment issues no identities has neither signer nor verifier
+	// and delivers every caller unverified, which is the behavior a
+	// deployment without a security domain already has.
+	signer, verifier, err := resolveCallerIdentity(cfg)
+	if err != nil {
+		rt.unwind()
+		return nil, err
+	}
+	if verifier != nil {
+		engineOpts = append(engineOpts, engine.WithCallerVerification(verifier, cfg.RequireCallerIdentity))
+	} else if cfg.RequireCallerIdentity {
+		rt.unwind()
+		return nil, fmt.Errorf("caller identity is required but this deployment issues no identities")
+	} else {
+		// Said once, at startup, rather than per call: every invocation this
+		// runtime makes will arrive unattributable, and an operator reading
+		// verified = false at a callee has no other way to learn the cause is
+		// here.
+		slog.Default().Warn("caller identity unavailable: this deployment issues no identities, " +
+			"so outbound invocations carry no assertion and inbound callers are delivered unverified")
+	}
+
 	// Direct peering is composed here so the daemon and the embedded
 	// client inherit it identically. The engine observer mirrors
 	// registrations into the registry; the router decorator layers direct
 	// routing over Invoke; broker subject routing remains the fallback.
 	if !cfg.Peering.Enabled {
 		rt.Engine = engine.NewEngine(broker, broker.StateStore(), engineOpts...)
+		rt.Engine = signCalls(rt.Engine, signer)
 		rt.Engine = control.WrapEngine(rt.Engine, gate)
 		rt.Engine = payload.WrapEngine(rt.Engine, policy, broker)
 		return rt, nil
@@ -156,6 +182,12 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 	}
 	rt.peering = p
 	rt.Engine = peering.WrapEngine(core, p.Router())
+	// Outside the router decorator: peer routing answers Invoke before
+	// delegating inward, so signing layered any further in would reach only
+	// the calls that found no direct route. Signing here also assigns the
+	// invocation ID before a route is chosen, so both paths carry the one
+	// the assertion binds.
+	rt.Engine = signCalls(rt.Engine, signer)
 	rt.Engine = control.WrapEngine(rt.Engine, gate)
 	// Outermost, outside peering's router decorator: peer routing answers
 	// Invoke before delegating inward, so a size check layered any further

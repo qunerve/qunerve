@@ -47,9 +47,16 @@ func (r *router) InvokeDirect(ctx context.Context, serviceName, method string, p
 		return nil, nil, false, err
 	}
 
-	// Commit point.
+	// Commit point. The invocation ID is the one already assigned for this
+	// call, so the request names the same invocation the caller assertion
+	// travelling in metadata binds; only a call made with no signing layer
+	// in front of it falls back to an ID minted here.
+	invocationID := metadata[engine.MetaInvocation]
+	if invocationID == "" {
+		invocationID = r.newID()
+	}
 	resp, err := sess.invoke(ctx, &peeringv1.PeerInvokeRequest{
-		InvocationId: r.newID(),
+		InvocationId: invocationID,
 		ServiceName:  serviceName,
 		Method:       method,
 		Payload:      payload,

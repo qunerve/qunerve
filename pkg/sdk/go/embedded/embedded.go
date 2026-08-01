@@ -99,7 +99,7 @@ func newClient(rc *project.RuntimeConfig, id tracing.Identity) (qunerve.Client, 
 	if err != nil {
 		return nil, fmt.Errorf("qunerve: embedded runtime: %w", err)
 	}
-	return &client{rt: rt}, nil
+	return &client{rt: rt, callerService: id.Service}, nil
 }
 
 // identity completes the app-declared Info (generating the instance ID when

@@ -11,16 +11,27 @@ import (
 	qunerve "github.com/qunerve/qunerve/pkg/sdk/go"
 )
 
+// observedCaller is what one invocation reported about who called it.
+type observedCaller struct {
+	identity     qunerve.Caller
+	invocationID string
+}
+
 // Run exercises the full Client scenario set against two clients attached to
 // the same broker: B serves and subscribes, A invokes and publishes, state
 // flows across both. Callers own client construction and teardown.
 func Run(t *testing.T, clientA, clientB qunerve.Client) {
+	// What the most recent invocation told the handler about its caller,
+	// recorded so a subtest can assert on it after the fact.
+	var lastCaller atomic.Pointer[observedCaller]
+
 	// Service B serves "notification-service" for the whole run.
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
 	serveDone := make(chan error, 1)
 	go func() {
 		serveDone <- clientB.Serve(serveCtx, "notification-service", func(_ context.Context, inv qunerve.Invocation) ([]byte, error) {
+			lastCaller.Store(&observedCaller{identity: inv.Caller, invocationID: inv.CallerInvocationID})
 			if inv.Method == "explode" {
 				return nil, errors.New("downstream failure")
 			}
@@ -39,6 +50,26 @@ func Run(t *testing.T, clientA, clientB qunerve.Client) {
 		}
 		if string(payload) != "sent:TX1" {
 			t.Errorf("payload = %q", payload)
+		}
+	})
+
+	// Caller identity reads the same in both modes. These clients hold no
+	// identity material, so the call carries no assertion and the handler
+	// must see the unverified zero value rather than a partially filled one
+	// — the shape a deployment admitting unasserted calls delivers.
+	t.Run("caller identity on an unasserted call", func(t *testing.T) {
+		if _, _, err := clientA.Invoke(ctx, "notification-service", "who_called", []byte("x"), nil); err != nil {
+			t.Fatalf("Invoke: %v", err)
+		}
+		got := lastCaller.Load()
+		if got == nil {
+			t.Fatal("the handler recorded no caller")
+		}
+		if got.identity.Verified || got.identity.NodeID != "" || got.identity.ServiceName != "" {
+			t.Errorf("caller = %+v, want the unverified zero value", got.identity)
+		}
+		if got.invocationID != "" {
+			t.Errorf("caller invocation ID = %q beside an unverified caller, want empty", got.invocationID)
 		}
 	})
 

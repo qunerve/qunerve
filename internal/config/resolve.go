@@ -69,7 +69,14 @@ func (c *Config) Resolve() (*project.RuntimeConfig, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read peering.tls.cert_file/key_file: %w", err)
 		}
+		// The same material serves as this runtime's signing identity, as it
+		// does on the project-aware path: a runtime holding an identity
+		// certificate states who it is on every call, whether or not it also
+		// listens for direct peers. Resolving it only into Peering.TLS would
+		// leave a legacy-configured runtime unable to sign while an
+		// identically credentialed project-configured one could.
 		rc.Peering.TLS = &project.ResolvedPeeringTLS{CA: pool, Certificate: cert}
+		rc.Identity = &project.ResolvedIdentity{CA: pool, Certificate: cert}
 	}
 	return rc, nil
 }

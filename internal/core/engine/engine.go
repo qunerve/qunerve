@@ -70,7 +70,11 @@ type Engine interface {
 	// process, bypassing the broker. It is the transport-neutral delivery
 	// path shared by the broker responder and the peering server. Returns
 	// ports.ErrNoResponder when no local instance is registered.
-	DispatchLocal(ctx context.Context, serviceName, method string, payload []byte, metadata map[string]string) ([]byte, map[string]string, error)
+	//
+	// peer is what the delivering transport established about the call on
+	// its own — a verified peer certificate and the invocation that peer
+	// names — or nil for a source that establishes nothing.
+	DispatchLocal(ctx context.Context, serviceName, method string, payload []byte, metadata map[string]string, peer *PeerCall) ([]byte, map[string]string, error)
 	Register(ctx context.Context, serviceName string) (*ServeSession, error)
 	Publish(ctx context.Context, topic string, payload []byte, metadata map[string]string) (string, error)
 	Subscribe(ctx context.Context, topic, consumerGroup string, deliver func(Event) error) (ports.Subscription, error)
@@ -90,6 +94,11 @@ type engineImpl struct {
 	// results unbounded, which is the shape a caller that has resolved no
 	// payload policy gets.
 	maxReplyBytes int64
+	// callerVerifier checks inbound caller assertions; nil performs no
+	// verification. callerRequired refuses an inbound call that carries no
+	// assertion at all.
+	callerVerifier CallerVerifier
+	callerRequired bool
 }
 
 // Option configures optional engine collaborators.

@@ -116,17 +116,26 @@ func (s SecuritySource) resolve(rc *project.RuntimeConfig, declaredNodeID, insta
 			}
 			rc.ClientCertificate = &cert
 		}
-		// The signature covers the peering certificate but does not
-		// validate it, so it must be checked here whenever the badge carries
-		// one, even though embedded mode
-		// has no peering option of its own yet, exactly the way
-		// internal/project's own resolveBadge checks every embedded
+		// The signature covers the peering certificate but does not validate
+		// it, so it is checked here whenever the badge carries one, exactly
+		// the way internal/project's own resolveBadge checks every embedded
 		// certificate unconditionally rather than only the ones a caller
 		// happens to use.
+		//
+		// The verified certificate is then kept as this runtime's signing
+		// identity. Embedded mode has no peering option of its own, but
+		// caller identity does not depend on peering: an embedded
+		// application reaches every callee through the broker and must still
+		// state who it is on each call. Validating the certificate and
+		// discarding it would leave embedded mode unable to sign while
+		// sidecar mode, resolving the same badge through
+		// internal/project, could.
 		if b.HasPeeringIdentity() {
-			if _, err := b.PeeringCertificate(anchors, now); err != nil {
+			cert, err := b.PeeringCertificate(anchors, now)
+			if err != nil {
 				return fmt.Errorf("qunerve: embedded badge: %w", err)
 			}
+			rc.Identity = &project.ResolvedIdentity{CA: s.trust.PeeringCA, Certificate: cert}
 		}
 		return nil
 	default:

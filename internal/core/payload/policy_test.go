@@ -139,3 +139,16 @@ func TestErrorsAreDistinguishable(t *testing.T) {
 		t.Error("size rejection and broker incompatibility must not compare equal")
 	}
 }
+
+// The caller assertion's reservation must leave room for the trace context
+// the runtime also injects; a reservation equal to the whole budget would
+// mean trace context could never be sent at all.
+func TestCallerAssertionReservationLeavesRuntimeBudget(t *testing.T) {
+	if MaxCallerAssertionBytes >= MaxRuntimeMetadataBytes {
+		t.Fatalf("caller assertion reserves %d of a %d-byte runtime budget, leaving nothing for trace context",
+			MaxCallerAssertionBytes, MaxRuntimeMetadataBytes)
+	}
+	if maxTrimmableRuntimeBytes <= 0 {
+		t.Fatalf("trimmable runtime budget is %d", maxTrimmableRuntimeBytes)
+	}
+}

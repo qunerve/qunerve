@@ -19,12 +19,13 @@ import (
 	"google.golang.org/grpc/peer"
 
 	peeringv1 "github.com/qunerve/qunerve/api/peering/v1"
+	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/natspki"
 )
 
 type stubDispatcher struct{}
 
-func (stubDispatcher) DispatchLocal(_ context.Context, _, _ string, _ []byte, _ map[string]string) ([]byte, map[string]string, error) {
+func (stubDispatcher) DispatchLocal(_ context.Context, _, _ string, _ []byte, _ map[string]string, _ *engine.PeerCall) ([]byte, map[string]string, error) {
 	return []byte("ok"), nil, nil
 }
 

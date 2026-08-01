@@ -60,11 +60,23 @@ func (e *engineImpl) Invoke(ctx context.Context, serviceName, method string, pay
 
 // Invocation is a single incoming request dispatched to the application.
 type Invocation struct {
-	ID          string
-	ServiceName string
-	Method      string
-	Payload     []byte
-	Metadata    map[string]string
+	// ID correlates this delivery with the application's result. It is
+	// generated here, by the callee, and is not the caller's own identifier:
+	// it keys a map of in-flight deliveries, so accepting a value the caller
+	// chose would let one caller collide with another's invocation.
+	ID string
+	// CallerInvocationID is the identifier the calling sidecar assigned,
+	// stable across every routing path and the value a caller assertion
+	// binds. Empty for a call that arrived without one.
+	CallerInvocationID string
+	ServiceName        string
+	Method             string
+	Payload            []byte
+	Metadata           map[string]string
+	// Caller is the runtime's verified statement of who issued this
+	// invocation. Its zero value — unverified, unnamed — is what a
+	// deployment admitting unasserted calls delivers.
+	Caller CallerIdentity
 }
 
 // InvocationReply is the application's answer to an Invocation. A non-empty
@@ -93,6 +105,11 @@ type ServeSession struct {
 	// reason gate is: the session holds no reference back to its engine.
 	maxReply int64
 
+	// callerVerifier and callerRequired govern inbound caller assertions,
+	// copied from the engine at Register time alongside gate.
+	callerVerifier CallerVerifier
+	callerRequired bool
+
 	mu      sync.Mutex
 	pending map[string]chan InvocationReply
 	closed  bool
@@ -107,11 +124,13 @@ func (e *engineImpl) Register(ctx context.Context, serviceName string) (*ServeSe
 	}
 
 	s := &ServeSession{
-		serviceName: serviceName,
-		invocations: make(chan Invocation),
-		pending:     make(map[string]chan InvocationReply),
-		gate:        e.gate,
-		maxReply:    e.maxReplyBytes,
+		serviceName:    serviceName,
+		invocations:    make(chan Invocation),
+		pending:        make(map[string]chan InvocationReply),
+		gate:           e.gate,
+		maxReply:       e.maxReplyBytes,
+		callerVerifier: e.callerVerifier,
+		callerRequired: e.callerRequired,
 	}
 
 	sub, err := e.broker.Respond(ctx, serviceName, serviceName, s.dispatch)
@@ -190,10 +209,20 @@ var errSessionClosed = errors.New("serve session closed")
 // dispatch runs inside the adapter's delivery callback: it delegates to
 // deliver and encodes the outcome onto the reply message's metadata, the
 // broker path's wire protocol.
+//
+// Metadata is passed through with its reserved keys intact. deliver strips
+// them once it has consumed the caller assertion among them; stripping here
+// would destroy that assertion before anything could check it, and would
+// leave the two transports stripping at different depths.
+//
+// A refused caller and a denied one share the broker's denial signal: the
+// calling application observes a permission failure either way, and adding a
+// second wire key to distinguish two outcomes it cannot act on differently
+// would buy nothing.
 func (s *ServeSession) dispatch(req *ports.BrokerMessage) (*ports.BrokerMessage, error) {
-	reply, err := s.deliver(context.Background(), req.Metadata[metaMethod], req.Payload, stripReserved(req.Metadata))
+	reply, err := s.deliver(context.Background(), req.Metadata[metaMethod], req.Payload, req.Metadata, nil)
 	if err != nil {
-		if errors.Is(err, ErrAdmissionDenied) {
+		if errors.Is(err, ErrAdmissionDenied) || errors.Is(err, ErrCallerUnverified) {
 			return deniedReply(), nil
 		}
 		return unavailableReply(), nil
@@ -209,13 +238,33 @@ func (s *ServeSession) dispatch(req *ports.BrokerMessage) (*ports.BrokerMessage,
 	return &ports.BrokerMessage{Payload: reply.Payload, Metadata: meta}, nil
 }
 
-// deliver is the transport-neutral core of the callee side: it assigns an
-// invocation ID, hands the invocation to the application, and blocks until
-// the result arrives, the session closes (errSessionClosed), or ctx is done
-// (ctx.Err()). On ctx expiry after handoff the pending entry is left in
-// place so a late Complete from the application stays valid — the buffered
-// reply channel absorbs it, mirroring the broker path's behavior.
-func (s *ServeSession) deliver(ctx context.Context, method string, payload []byte, metadata map[string]string) (InvocationReply, error) {
+// deliver is the transport-neutral core of the callee side: it establishes
+// the caller, assigns an invocation ID, hands the invocation to the
+// application, and blocks until the result arrives, the session closes
+// (errSessionClosed), or ctx is done (ctx.Err()). On ctx expiry after handoff
+// the pending entry is left in place so a late Complete from the application
+// stays valid — the buffered reply channel absorbs it, mirroring the broker
+// path's behavior.
+//
+// metadata arrives with its reserved keys intact and is stripped here, once
+// the assertion among them has been consumed. Both gating decisions — who is
+// calling, then what that caller may do — are made at this single point, so
+// neither can differ between the transports that funnel through it.
+func (s *ServeSession) deliver(ctx context.Context, method string, payload []byte, metadata map[string]string, peer *PeerCall) (InvocationReply, error) {
+	caller, err := s.verifyCaller(method, payload, metadata, peer)
+	if err != nil {
+		return InvocationReply{}, err
+	}
+	// Exposed only alongside a verified caller. The value arrives in
+	// metadata a caller controls, so surfacing it beside an unverified
+	// identity would hand the application an identifier that looks
+	// authoritative and is not.
+	var callerInvocationID string
+	if caller.Verified {
+		callerInvocationID = reservedValue(metadata, MetaInvocation)
+	}
+	metadata = stripReserved(metadata)
+
 	if s.gate != nil {
 		if err := s.gate.Allow(ctx, AdmissionRequest{
 			ServiceName: s.serviceName,
@@ -244,11 +293,13 @@ func (s *ServeSession) deliver(ctx context.Context, method string, payload []byt
 	s.mu.Unlock()
 
 	inv := Invocation{
-		ID:          id,
-		ServiceName: s.serviceName,
-		Method:      method,
-		Payload:     payload,
-		Metadata:    metadata,
+		ID:                 id,
+		CallerInvocationID: callerInvocationID,
+		ServiceName:        s.serviceName,
+		Method:             method,
+		Payload:            payload,
+		Metadata:           metadata,
+		Caller:             caller,
 	}
 
 	// Hand off to the application. Close drains pending and closes ch, so a
@@ -285,11 +336,15 @@ func newInvocationID() string {
 	return hex.EncodeToString(b[:])
 }
 
+// stripReserved removes every runtime-owned key, in any casing. Casing is
+// not assumed because metadata keys are case-insensitive across the wire and
+// a remote sidecar chooses the casing it sends: an exact-match strip would
+// let "QUNERVE-CALLER" reach application code as though it were the
+// application's own metadata.
 func stripReserved(meta map[string]string) map[string]string {
 	var out map[string]string
 	for k, v := range meta {
-		switch k {
-		case metaMethod, metaError, metaUnavailable, metaDenied:
+		if reservedKey(k) {
 			continue
 		}
 		if out == nil {

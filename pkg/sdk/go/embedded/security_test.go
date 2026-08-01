@@ -264,3 +264,40 @@ func TestOptionsSecurityUnsetFailsAtConstruction(t *testing.T) {
 		t.Errorf("error does not name the actual cause (got a scheme-mismatch failure instead?): %v", err)
 	}
 }
+
+// A badge carrying a peering identity is this runtime's signing identity, not
+// merely something to validate and discard. Embedded mode has no peering
+// option, but caller identity does not depend on peering: an embedded
+// application reaches every callee through the broker and must still be able
+// to state who it is.
+func TestFromBadgeKeepsThePeeringIdentityForSigning(t *testing.T) {
+	badgeBytes, trust := realBadgeFixture(t, workspace.Policy{ClientAuthRequired: false, PeeringIdentities: true}, "api")
+
+	rc := &project.RuntimeConfig{}
+	if err := FromBadge(badgeBytes, trust).resolve(rc, "api", "unused", time.Now()); err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if rc.Identity == nil {
+		t.Fatal("Identity is nil though the badge carries a peering identity")
+	}
+	if rc.Identity.CA == nil {
+		t.Error("Identity.CA is nil")
+	}
+	if len(rc.Identity.Certificate.Certificate) == 0 {
+		t.Error("Identity.Certificate carries no certificate bytes")
+	}
+}
+
+// A domain issuing no peering identities leaves an embedded runtime with
+// nothing to sign with, rather than a half-populated identity.
+func TestFromBadgeWithoutPeeringIdentityResolvesNoSigningIdentity(t *testing.T) {
+	badgeBytes, trust := realBadgeFixture(t, workspace.Policy{ClientAuthRequired: false, PeeringIdentities: false}, "api")
+
+	rc := &project.RuntimeConfig{}
+	if err := FromBadge(badgeBytes, trust).resolve(rc, "api", "unused", time.Now()); err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if rc.Identity != nil {
+		t.Error("Identity is set though this domain issues no peering identities")
+	}
+}

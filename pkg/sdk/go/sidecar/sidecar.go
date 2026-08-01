@@ -85,6 +85,12 @@ func (c *grpcClient) Invoke(ctx context.Context, service, method string, payload
 		Method:      method,
 		Payload:     payload,
 		Metadata:    metadata,
+		// The client's own declared name, which the sidecar signs into the
+		// caller assertion it attaches. Info.Name is the application's
+		// client-level declaration: an Invoke is not associated with any
+		// Serve registration — one client may hold several or none — so
+		// there is no registration to read it from.
+		CallerService: c.info.Name,
 	})
 	if err != nil {
 		return nil, nil, fromStatus(err)
@@ -137,9 +143,11 @@ func (c *grpcClient) Serve(ctx context.Context, service string, handler qunerve.
 				defer inFlight.Done()
 				result := &runtimev1.InvocationResult{InvocationId: in.InvocationId}
 				payload, err := handler(ctx, qunerve.Invocation{
-					Method:   in.Request.Method,
-					Payload:  in.Request.Payload,
-					Metadata: in.Request.Metadata,
+					Method:             in.Request.Method,
+					Payload:            in.Request.Payload,
+					Metadata:           in.Request.Metadata,
+					Caller:             callerOf(in.Caller),
+					CallerInvocationID: in.CallerInvocationId,
 				})
 				if err != nil {
 					result.Error = err.Error()
@@ -287,4 +295,15 @@ func fromStatus(err error) error {
 	default:
 		return errors.New("qunerve: " + st.String())
 	}
+}
+
+// callerOf translates the runtime's statement of who is calling. A stream
+// from a runtime that predates caller identity carries none, which reads as
+// an unverified caller — the same shape a deployment admitting unasserted
+// calls delivers.
+func callerOf(c *runtimev1.CallerIdentity) qunerve.Caller {
+	if c == nil {
+		return qunerve.Caller{}
+	}
+	return qunerve.Caller{NodeID: c.NodeId, ServiceName: c.ServiceName, Verified: c.Verified}
 }

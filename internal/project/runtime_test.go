@@ -108,6 +108,55 @@ func TestBuildRuntimeConfigNoPeeringTLSWhenNotDeclared(t *testing.T) {
 	}
 }
 
+// A sidecar that reaches every callee through the broker still states who it
+// is on each call, so its signing identity is resolved whether or not it
+// enables direct peering.
+func TestBuildRuntimeConfigResolvesIdentityWithoutPeering(t *testing.T) {
+	f := newProjectFixture(t, workspace.DefaultPolicy()) // peering_identities: true
+	r, err := Load(f.dir, SidecarScope("api"), time.Now())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var sidecar SidecarConfig
+	sidecar.Node.ID = "api"
+	sidecar.Node.IPCSocketPath = ".qunerve/run/api.sock"
+
+	rc, err := BuildRuntimeConfig(r, sidecar, time.Now())
+	if err != nil {
+		t.Fatalf("BuildRuntimeConfig: %v", err)
+	}
+	if rc.Identity == nil {
+		t.Fatal("Identity is nil though the domain issues identities")
+	}
+	if rc.Identity.CA == nil || len(rc.Identity.Certificate.Certificate) == 0 {
+		t.Error("Identity carries no usable material")
+	}
+	if rc.Peering.TLS != nil {
+		t.Error("Peering.TLS is set though this sidecar never enabled peering")
+	}
+}
+
+// A domain issuing no identities leaves a sidecar with nothing to sign with,
+// which is the shape a deployment without security material already has.
+func TestBuildRuntimeConfigNoIdentityWhenPolicyIssuesNone(t *testing.T) {
+	f := newProjectFixture(t, workspace.Policy{ClientAuthRequired: false, PeeringIdentities: false})
+	r, err := Load(f.dir, SidecarScope("api"), time.Now())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var sidecar SidecarConfig
+	sidecar.Node.ID = "api"
+	sidecar.Node.IPCSocketPath = ".qunerve/run/api.sock"
+
+	rc, err := BuildRuntimeConfig(r, sidecar, time.Now())
+	if err != nil {
+		t.Fatalf("BuildRuntimeConfig: %v", err)
+	}
+	if rc.Identity != nil {
+		t.Error("Identity is set though this domain issues none")
+	}
+}
+
 // A sidecar declaring peering.enabled: true in a domain whose policy does
 // not issue peering identities must be refused, by name, rather than
 // silently run without the identity it asked for.
@@ -194,5 +243,36 @@ func TestBuildRuntimeConfigRequiresSidecarScope(t *testing.T) {
 	_, err = BuildRuntimeConfig(r, sidecar, time.Now())
 	if !errors.Is(err, ErrRuntimeConfig) {
 		t.Fatalf("err = %v, want ErrRuntimeConfig", err)
+	}
+}
+
+// Required mode has to be reachable from a deployment file: without a
+// configuration path it could only be set by constructing a RuntimeConfig in
+// code, which no deployment does.
+func TestBuildRuntimeConfigCarriesRequiredCallerIdentity(t *testing.T) {
+	f := newProjectFixture(t, workspace.DefaultPolicy())
+	r, err := Load(f.dir, SidecarScope("api"), time.Now())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var sidecar SidecarConfig
+	sidecar.Node.ID = "api"
+	sidecar.Node.IPCSocketPath = ".qunerve/run/api.sock"
+
+	rc, err := BuildRuntimeConfig(r, sidecar, time.Now())
+	if err != nil {
+		t.Fatalf("BuildRuntimeConfig: %v", err)
+	}
+	if rc.RequireCallerIdentity {
+		t.Error("caller identity is required by default; permissive is the introduced default")
+	}
+
+	r.Deployment.CallerIdentity.Required = true
+	rc, err = BuildRuntimeConfig(r, sidecar, time.Now())
+	if err != nil {
+		t.Fatalf("BuildRuntimeConfig: %v", err)
+	}
+	if !rc.RequireCallerIdentity {
+		t.Error("caller_identity.required: true did not reach the runtime configuration")
 	}
 }

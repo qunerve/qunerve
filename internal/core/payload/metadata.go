@@ -9,13 +9,16 @@ package payload
 // "qunerve-" would let an application spend the runtime's budget by calling
 // its keys "qunerve-anything".
 var runtimeKeys = map[string]bool{
-	"qunerve-method":      true,
-	"qunerve-error":       true,
-	"qunerve-unavailable": true,
-	"qunerve-denied":      true,
-	"traceparent":         true,
-	"tracestate":          true,
-	"baggage":             true,
+	"qunerve-method":         true,
+	"qunerve-error":          true,
+	"qunerve-unavailable":    true,
+	"qunerve-denied":         true,
+	"qunerve-caller":         true,
+	"qunerve-invocation":     true,
+	"qunerve-caller-service": true,
+	"traceparent":            true,
+	"tracestate":             true,
+	"baggage":                true,
 }
 
 // droppableKeys are the runtime-injected keys that may be shed to fit the

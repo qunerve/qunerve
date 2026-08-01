@@ -20,7 +20,7 @@ func TestDispatchLocalRoundTrip(t *testing.T) {
 	defer session.Close()
 	serveEcho(t, session)
 
-	payload, meta, err := e.DispatchLocal(ctx, "order-service", "process", []byte("hi"), map[string]string{"app-key": "v"})
+	payload, meta, err := e.DispatchLocal(ctx, "order-service", "process", []byte("hi"), map[string]string{"app-key": "v"}, nil)
 	if err != nil {
 		t.Fatalf("DispatchLocal: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestDispatchLocalRoundTrip(t *testing.T) {
 func TestDispatchLocalNoResponder(t *testing.T) {
 	e, _, _ := newEngine()
 
-	_, _, err := e.DispatchLocal(context.Background(), "ghost-service", "m", nil, nil)
+	_, _, err := e.DispatchLocal(context.Background(), "ghost-service", "m", nil, nil, nil)
 	if !errors.Is(err, ports.ErrNoResponder) {
 		t.Fatalf("err = %v, want ErrNoResponder", err)
 	}
@@ -53,7 +53,7 @@ func TestDispatchLocalAfterCloseIsNoResponder(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 
-	_, _, err = e.DispatchLocal(ctx, "svc", "m", nil, nil)
+	_, _, err = e.DispatchLocal(ctx, "svc", "m", nil, nil, nil)
 	if !errors.Is(err, ports.ErrNoResponder) {
 		t.Fatalf("err = %v, want ErrNoResponder", err)
 	}
@@ -73,7 +73,7 @@ func TestDispatchLocalHandlerError(t *testing.T) {
 		session.Complete(inv.ID, InvocationReply{Err: "boom"}) //nolint:errcheck
 	}()
 
-	_, _, err = e.DispatchLocal(ctx, "svc", "m", nil, nil)
+	_, _, err = e.DispatchLocal(ctx, "svc", "m", nil, nil, nil)
 	var herr *HandlerError
 	if !errors.As(err, &herr) || herr.Message != "boom" {
 		t.Fatalf("err = %v, want HandlerError{boom}", err)
@@ -100,7 +100,7 @@ func TestDispatchLocalContextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
 	go func() {
-		_, _, err := e.DispatchLocal(ctx, "svc", "m", nil, nil)
+		_, _, err := e.DispatchLocal(ctx, "svc", "m", nil, nil, nil)
 		errCh <- err
 	}()
 
@@ -131,7 +131,7 @@ func TestDispatchLocalLateCompleteIsHarmless(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
 	go func() {
-		_, _, err := e.DispatchLocal(ctx, "svc", "m", nil, nil)
+		_, _, err := e.DispatchLocal(ctx, "svc", "m", nil, nil, nil)
 		errCh <- err
 	}()
 
@@ -171,7 +171,7 @@ func TestDispatchLocalRoundRobinAcrossInstances(t *testing.T) {
 
 	seen := map[string]int{}
 	for range 4 {
-		payload, _, err := e.DispatchLocal(ctx, "svc", "m", nil, nil)
+		payload, _, err := e.DispatchLocal(ctx, "svc", "m", nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +185,7 @@ func TestDispatchLocalRoundRobinAcrossInstances(t *testing.T) {
 func TestDispatchLocalValidatesServiceName(t *testing.T) {
 	e, _, _ := newEngine()
 
-	_, _, err := e.DispatchLocal(context.Background(), "Bad_Name", "m", nil, nil)
+	_, _, err := e.DispatchLocal(context.Background(), "Bad_Name", "m", nil, nil, nil)
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("err = %v, want ErrInvalidArgument", err)
 	}

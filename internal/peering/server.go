@@ -23,7 +23,7 @@ import (
 // here so the peering package depends on the engine's capability, not its
 // package.
 type LocalDispatcher interface {
-	DispatchLocal(ctx context.Context, serviceName, method string, payload []byte, metadata map[string]string) ([]byte, map[string]string, error)
+	DispatchLocal(ctx context.Context, serviceName, method string, payload []byte, metadata map[string]string, peer *engine.PeerCall) ([]byte, map[string]string, error)
 }
 
 // Limits bound what remote peers can consume in this process. Exceeding
@@ -102,11 +102,25 @@ func (s *server) serve(lis net.Listener) error {
 // Invoke delivers one forwarded call to the locally registered application.
 // Error mapping mirrors the app-facing adapter so a remote caller and a
 // broker caller observe the same failure taxonomy.
+//
+// Two transport facts travel inward with the call: the identity in the
+// certificate presented on this connection, and the invocation this request
+// names. Delivery checks both against the caller assertion the call carries,
+// so a peer cannot assert an identity other than the one it authenticated as,
+// nor name one invocation in the request while binding another in its
+// assertion.
 func (s *server) Invoke(ctx context.Context, req *peeringv1.PeerInvokeRequest) (*peeringv1.PeerInvokeResponse, error) {
 	s.inFlight.Add(1)
 	defer s.inFlight.Done()
 
-	payload, meta, err := s.dispatcher.DispatchLocal(ctx, req.ServiceName, req.Method, req.Payload, req.Metadata)
+	nodeID, err := peerNodeID(ctx)
+	if err != nil {
+		return nil, status.Error(codes.PermissionDenied, err.Error())
+	}
+
+	payload, meta, err := s.dispatcher.DispatchLocal(ctx,
+		req.ServiceName, req.Method, req.Payload, req.Metadata,
+		&engine.PeerCall{NodeID: nodeID, InvocationID: req.InvocationId})
 	if err != nil {
 		return nil, toPeerStatus(err)
 	}
@@ -192,7 +206,7 @@ func (s *server) drainAndStop(ctx context.Context) {
 // ordinary infrastructure failure.
 func toPeerStatus(err error) error {
 	switch {
-	case errors.Is(err, engine.ErrAdmissionDenied):
+	case errors.Is(err, engine.ErrAdmissionDenied), errors.Is(err, engine.ErrCallerUnverified):
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, ports.ErrNoResponder):
 		return status.Error(codes.NotFound, err.Error())

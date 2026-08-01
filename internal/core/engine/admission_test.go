@@ -42,7 +42,7 @@ func TestDispatchLocalDeniedByGateNeverReachesApplication(t *testing.T) {
 		}
 	}()
 
-	_, _, err = e.DispatchLocal(ctx, "payment-service", "charge", nil, nil)
+	_, _, err = e.DispatchLocal(ctx, "payment-service", "charge", nil, nil, nil)
 	if !errors.Is(err, ErrAdmissionDenied) {
 		t.Fatalf("DispatchLocal err = %v, want ErrAdmissionDenied", err)
 	}
@@ -68,7 +68,7 @@ func TestDispatchLocalAllowedByGatePassesThrough(t *testing.T) {
 	defer session.Close()
 	serveEcho(t, session)
 
-	payload, _, err := e.DispatchLocal(ctx, "checkout-service", "process", []byte("hi"), nil)
+	payload, _, err := e.DispatchLocal(ctx, "checkout-service", "process", []byte("hi"), nil, nil)
 	if err != nil {
 		t.Fatalf("DispatchLocal: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestDispatchLocalNonDenialGateErrorIsNotReportedAsDenied(t *testing.T) {
 	}
 	defer session.Close()
 
-	_, _, err = e.DispatchLocal(ctx, "payment-service", "charge", nil, nil)
+	_, _, err = e.DispatchLocal(ctx, "payment-service", "charge", nil, nil, nil)
 	if errors.Is(err, ErrAdmissionDenied) {
 		t.Fatalf("DispatchLocal err = %v, want a non-denial error preserved as-is", err)
 	}

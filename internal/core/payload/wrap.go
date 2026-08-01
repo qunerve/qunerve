@@ -95,7 +95,7 @@ func (e *sizedEngine) check(serviceName, method string, body []byte, metadata ma
 		return nil, fmt.Errorf("%w: metadata is %d bytes, limit is %d",
 			ports.ErrTooLarge, n, MaxApplicationMetadataBytes)
 	}
-	if e.transport.MetadataOverhead(runtime) <= MaxRuntimeMetadataBytes {
+	if e.transport.MetadataOverhead(runtime) <= maxTrimmableRuntimeBytes {
 		return metadata, nil
 	}
 	// Runtime-injected metadata is observability data the application did
@@ -103,6 +103,11 @@ func (e *sizedEngine) check(serviceName, method string, body []byte, metadata ma
 	// outcome than failing a call that is within every advertised limit.
 	return e.trim(app, runtime), nil
 }
+
+// maxTrimmableRuntimeBytes is what the runtime's own metadata may occupy at
+// the point this check runs — its budget less the caller assertion that is
+// attached afterwards, whose bound is reserved rather than measured here.
+const maxTrimmableRuntimeBytes = MaxRuntimeMetadataBytes - MaxCallerAssertionBytes
 
 // trim sheds trace context until the runtime's metadata fits its budget,
 // most expendable first, and returns the metadata to send. Trace baggage is
@@ -114,7 +119,7 @@ func (e *sizedEngine) check(serviceName, method string, body []byte, metadata ma
 // instead.
 func (e *sizedEngine) trim(app, runtime map[string]string) map[string]string {
 	for _, k := range droppableKeys {
-		if e.transport.MetadataOverhead(runtime) <= MaxRuntimeMetadataBytes {
+		if e.transport.MetadataOverhead(runtime) <= maxTrimmableRuntimeBytes {
 			break
 		}
 		delete(runtime, k)

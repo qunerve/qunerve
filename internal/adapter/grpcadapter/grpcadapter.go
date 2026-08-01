@@ -74,6 +74,12 @@ func (a *GrpcAdapter) Invoke(ctx context.Context, req *runtimev1.InvokeRequest) 
 		attribute.String("qunerve.method", req.Method),
 	)
 	meta := a.trace.InjectMap(ctx, req.Metadata)
+	// The caller's declared service name is handed inward as reserved
+	// metadata, which the signing decorator folds into its assertion and
+	// removes. It is written unconditionally, so an application that names
+	// the reserved key itself cannot influence what is asserted; a client
+	// that declared nothing asserts nothing.
+	meta = engine.DeclareCaller(meta, req.CallerService)
 
 	body, replyMeta, err := a.engine.Invoke(ctx, req.ServiceName, req.Method, req.Payload, meta)
 	tracing.End(span, err)
@@ -145,6 +151,12 @@ func (a *GrpcAdapter) Serve(stream runtimev1.QunerveRuntime_ServeServer) error {
 					Payload:     inv.Payload,
 					Metadata:    inv.Metadata,
 				},
+				Caller: &runtimev1.CallerIdentity{
+					NodeId:      inv.Caller.NodeID,
+					ServiceName: inv.Caller.ServiceName,
+					Verified:    inv.Caller.Verified,
+				},
+				CallerInvocationId: inv.CallerInvocationID,
 			})
 			if err != nil {
 				sendErr <- err

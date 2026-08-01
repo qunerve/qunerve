@@ -49,6 +49,15 @@ message InvokeRequest {
   // Tracing context, correlation IDs. Limited to
   // PayloadLimits.max_metadata_bytes and max_metadata_entries.
   map<string, string> metadata = 4;
+  // caller_service is the calling application's own service name, which the
+  // sidecar signs into the caller assertion it attaches to this call. It is
+  // a declaration, not a credential: any process able to reach this socket
+  // can state any name, and a callee's trust in it extends no further than
+  // its trust in this sidecar's local socket. What signing adds is that the
+  // declaration cannot be altered in transit or reused on another call. The
+  // node identity travelling beside it is not declared and cannot be forged
+  // this way.
+  string caller_service = 5;
 }
 
 message InvokeResponse {
@@ -73,6 +82,37 @@ message Registration {
 message ServeToApp {
   string invocation_id = 1; // Correlates request and result
   InvokeRequest request = 2;
+  // caller is the runtime's own statement of who issued this invocation,
+  // populated only by verification. An application cannot produce one by
+  // writing metadata: runtime-reserved metadata is stripped before delivery,
+  // and this field is filled in from a verified assertion or not at all.
+  CallerIdentity caller = 3;
+  // caller_invocation_id is the identifier the calling sidecar assigned. It
+  // is stable across every routing path and is what the caller assertion
+  // binds, unlike invocation_id above, which this sidecar generates to
+  // correlate its own delivery with the result. Empty for a call that
+  // arrived without one.
+  string caller_invocation_id = 4;
+}
+
+// CallerIdentity names the caller of one invocation. The two names differ in
+// strength and the difference matters.
+//
+// node_id is the calling sidecar, bound to the identity certificate that
+// signed the assertion; it cannot be forged without that sidecar's key.
+// service_name is the calling application's own declaration, relayed and
+// signed by its sidecar: several applications may share one sidecar, so
+// within that sidecar's trust boundary an application can name a peer
+// application. Deployments needing stronger separation run one application
+// per sidecar.
+//
+// verified is false only where the deployment admits calls carrying no
+// assertion at all, in which case both names are empty. An assertion that is
+// present and invalid never reaches an application.
+message CallerIdentity {
+  string node_id = 1;
+  string service_name = 2;
+  bool verified = 3;
 }
 
 // An oversized payload is refused to the application that produced it,

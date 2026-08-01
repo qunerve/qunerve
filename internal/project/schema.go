@@ -39,11 +39,25 @@ const defaultConnectionTimeoutMs = 5000
 // credential, a certificate, or a CA; every one of those is resolved from
 // the binding's root and a badge instead.
 type DeploymentConfig struct {
-	Version int                `yaml:"version"`
-	Name    string             `yaml:"name"`
-	Auth    AuthMode           `yaml:"auth"`
-	Broker  BrokerDeclaration  `yaml:"broker"`
-	Tracing TracingDeclaration `yaml:"tracing"`
+	Version        int                       `yaml:"version"`
+	Name           string                    `yaml:"name"`
+	Auth           AuthMode                  `yaml:"auth"`
+	Broker         BrokerDeclaration         `yaml:"broker"`
+	Tracing        TracingDeclaration        `yaml:"tracing"`
+	CallerIdentity CallerIdentityDeclaration `yaml:"caller_identity"`
+}
+
+// CallerIdentityDeclaration is qunerve.yaml's caller_identity: block. It is
+// deployment-wide because a caller and its callee must agree: a callee that
+// demands assertions while callers in the same deployment still send none
+// would refuse traffic that is otherwise correct.
+//
+// Required is false by default, which admits a caller that sends no assertion
+// and delivers it as unverified. It is turned on once every sidecar in the
+// deployment signs. An assertion that is present and invalid is refused
+// either way, so the default is not a way to opt out of verification.
+type CallerIdentityDeclaration struct {
+	Required bool `yaml:"required"`
 }
 
 // BrokerDeclaration is qunerve.yaml's broker: block. ClientAuth is not a

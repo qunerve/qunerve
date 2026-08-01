@@ -39,6 +39,28 @@ type RuntimeConfig struct {
 	// ClientCertificate is presented to the broker when this deployment's
 	// policy requires client authentication. Nil otherwise.
 	ClientCertificate *tls.Certificate
+
+	// Identity is this sidecar's own signing identity and the anchor that
+	// verifies its peers', used to state who is calling on every invocation.
+	// It is resolved whenever the domain's policy issues identities, whether
+	// or not this sidecar enables direct peering: a broker-only sidecar signs
+	// its calls too, and resolving identity only alongside a peering listener
+	// would leave it unable to. Nil when the domain issues no identities.
+	Identity *ResolvedIdentity
+	// RequireCallerIdentity refuses an inbound invocation that carries no
+	// caller assertion, rather than delivering it as unverified. An assertion
+	// that is present and invalid is refused either way.
+	RequireCallerIdentity bool
+}
+
+// ResolvedIdentity is the certificate a sidecar signs with and the authority
+// its peers' certificates must chain to. Peering consumes the same material
+// for its mutual-TLS handshake; it is resolved once and shared rather than
+// resolved per consumer, so the identity a sidecar authenticates as and the
+// one it asserts cannot diverge.
+type ResolvedIdentity struct {
+	CA          *x509.CertPool
+	Certificate tls.Certificate
 }
 
 // ResolvedPeering is SidecarConfig's peering: block plus the identity
@@ -116,6 +138,9 @@ func BuildRuntimeConfig(resolved *Resolved, sidecar SidecarConfig, now time.Time
 		ConnectionTimeoutMs: resolved.Deployment.effectiveConnectionTimeoutMs(),
 		MaxPayloadBytes:     resolved.Deployment.effectiveMaxPayloadBytes(),
 		Tracing:             resolved.Deployment.Tracing,
+		// Deployment-wide: callers and callees must agree on whether an
+		// unasserted call is admitted, so this is not a per-sidecar setting.
+		RequireCallerIdentity: resolved.Deployment.CallerIdentity.Required,
 		Peering: ResolvedPeering{
 			Enabled:           sidecar.Peering.Enabled,
 			ListenAddr:        sidecar.Peering.ListenAddr,
@@ -148,17 +173,26 @@ func BuildRuntimeConfig(resolved *Resolved, sidecar SidecarConfig, now time.Time
 		rc.ClientCertificate = &cert
 	}
 
-	if sidecar.Peering.Enabled {
-		if !b.HasPeeringIdentity() {
-			return nil, fmt.Errorf(`%w: %s declares peering.enabled: true, but this domain's policy `+
-				`does not issue peering identities (peering_identities: false)`,
-				ErrRuntimeConfig, sidecar.Node.ID)
-		}
+	// The signing identity is resolved from the badge whenever the domain
+	// issues one, independently of this sidecar's own peering setting: a
+	// sidecar that reaches every callee through the broker still states who
+	// it is on each call, and deriving the identity from the peering block
+	// alone would leave exactly that deployment unable to sign.
+	if b.HasPeeringIdentity() {
 		cert, err := b.PeeringCertificate(badgeAnchors(resolved.Anchors), now)
 		if err != nil {
 			return nil, err
 		}
-		rc.Peering.TLS = &ResolvedPeeringTLS{CA: resolved.Anchors.PeeringCA, Certificate: cert}
+		rc.Identity = &ResolvedIdentity{CA: resolved.Anchors.PeeringCA, Certificate: cert}
+	}
+
+	if sidecar.Peering.Enabled {
+		if rc.Identity == nil {
+			return nil, fmt.Errorf(`%w: %s declares peering.enabled: true, but this domain's policy `+
+				`does not issue peering identities (peering_identities: false)`,
+				ErrRuntimeConfig, sidecar.Node.ID)
+		}
+		rc.Peering.TLS = &ResolvedPeeringTLS{CA: rc.Identity.CA, Certificate: rc.Identity.Certificate}
 	}
 
 	return rc, nil

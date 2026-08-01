@@ -30,7 +30,16 @@ type InvokeRequest struct {
 	Payload []byte `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`
 	// Tracing context, correlation IDs. Limited to
 	// PayloadLimits.max_metadata_bytes and max_metadata_entries.
-	Metadata      map[string]string `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Metadata map[string]string `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// caller_service is the calling application's own service name, which the
+	// sidecar signs into the caller assertion it attaches to this call. It is
+	// a declaration, not a credential: any process able to reach this socket
+	// can state any name, and a callee's trust in it extends no further than
+	// its trust in this sidecar's local socket. What signing adds is that the
+	// declaration cannot be altered in transit or reused on another call. The
+	// node identity travelling beside it is not declared and cannot be forged
+	// this way.
+	CallerService string `protobuf:"bytes,5,opt,name=caller_service,json=callerService,proto3" json:"caller_service,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -91,6 +100,13 @@ func (x *InvokeRequest) GetMetadata() map[string]string {
 		return x.Metadata
 	}
 	return nil
+}
+
+func (x *InvokeRequest) GetCallerService() string {
+	if x != nil {
+		return x.CallerService
+	}
+	return ""
 }
 
 type InvokeResponse struct {
@@ -273,11 +289,22 @@ func (x *Registration) GetServiceName() string {
 }
 
 type ServeToApp struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InvocationId  string                 `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"` // Correlates request and result
-	Request       *InvokeRequest         `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	InvocationId string                 `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"` // Correlates request and result
+	Request      *InvokeRequest         `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
+	// caller is the runtime's own statement of who issued this invocation,
+	// populated only by verification. An application cannot produce one by
+	// writing metadata: runtime-reserved metadata is stripped before delivery,
+	// and this field is filled in from a verified assertion or not at all.
+	Caller *CallerIdentity `protobuf:"bytes,3,opt,name=caller,proto3" json:"caller,omitempty"`
+	// caller_invocation_id is the identifier the calling sidecar assigned. It
+	// is stable across every routing path and is what the caller assertion
+	// binds, unlike invocation_id above, which this sidecar generates to
+	// correlate its own delivery with the result. Empty for a call that
+	// arrived without one.
+	CallerInvocationId string `protobuf:"bytes,4,opt,name=caller_invocation_id,json=callerInvocationId,proto3" json:"caller_invocation_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ServeToApp) Reset() {
@@ -324,6 +351,94 @@ func (x *ServeToApp) GetRequest() *InvokeRequest {
 	return nil
 }
 
+func (x *ServeToApp) GetCaller() *CallerIdentity {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+func (x *ServeToApp) GetCallerInvocationId() string {
+	if x != nil {
+		return x.CallerInvocationId
+	}
+	return ""
+}
+
+// CallerIdentity names the caller of one invocation. The two names differ in
+// strength and the difference matters.
+//
+// node_id is the calling sidecar, bound to the identity certificate that
+// signed the assertion; it cannot be forged without that sidecar's key.
+// service_name is the calling application's own declaration, relayed and
+// signed by its sidecar: several applications may share one sidecar, so
+// within that sidecar's trust boundary an application can name a peer
+// application. Deployments needing stronger separation run one application
+// per sidecar.
+//
+// verified is false only where the deployment admits calls carrying no
+// assertion at all, in which case both names are empty. An assertion that is
+// present and invalid never reaches an application.
+type CallerIdentity struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	ServiceName   string                 `protobuf:"bytes,2,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	Verified      bool                   `protobuf:"varint,3,opt,name=verified,proto3" json:"verified,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CallerIdentity) Reset() {
+	*x = CallerIdentity{}
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CallerIdentity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CallerIdentity) ProtoMessage() {}
+
+func (x *CallerIdentity) ProtoReflect() protoreflect.Message {
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CallerIdentity.ProtoReflect.Descriptor instead.
+func (*CallerIdentity) Descriptor() ([]byte, []int) {
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CallerIdentity) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *CallerIdentity) GetServiceName() string {
+	if x != nil {
+		return x.ServiceName
+	}
+	return ""
+}
+
+func (x *CallerIdentity) GetVerified() bool {
+	if x != nil {
+		return x.Verified
+	}
+	return false
+}
+
 // An oversized payload is refused to the application that produced it,
 // since only that application can make it smaller.
 type InvocationResult struct {
@@ -341,7 +456,7 @@ type InvocationResult struct {
 
 func (x *InvocationResult) Reset() {
 	*x = InvocationResult{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[5]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +468,7 @@ func (x *InvocationResult) String() string {
 func (*InvocationResult) ProtoMessage() {}
 
 func (x *InvocationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[5]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +481,7 @@ func (x *InvocationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InvocationResult.ProtoReflect.Descriptor instead.
 func (*InvocationResult) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{5}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *InvocationResult) GetInvocationId() string {
@@ -410,7 +525,7 @@ type PublishRequest struct {
 
 func (x *PublishRequest) Reset() {
 	*x = PublishRequest{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[6]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +537,7 @@ func (x *PublishRequest) String() string {
 func (*PublishRequest) ProtoMessage() {}
 
 func (x *PublishRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[6]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +550,7 @@ func (x *PublishRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishRequest.ProtoReflect.Descriptor instead.
 func (*PublishRequest) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{6}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PublishRequest) GetTopic() string {
@@ -468,7 +583,7 @@ type PublishResponse struct {
 
 func (x *PublishResponse) Reset() {
 	*x = PublishResponse{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[7]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -480,7 +595,7 @@ func (x *PublishResponse) String() string {
 func (*PublishResponse) ProtoMessage() {}
 
 func (x *PublishResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[7]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -493,7 +608,7 @@ func (x *PublishResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishResponse.ProtoReflect.Descriptor instead.
 func (*PublishResponse) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{7}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PublishResponse) GetMessageId() string {
@@ -513,7 +628,7 @@ type SubscribeRequest struct {
 
 func (x *SubscribeRequest) Reset() {
 	*x = SubscribeRequest{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[8]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -525,7 +640,7 @@ func (x *SubscribeRequest) String() string {
 func (*SubscribeRequest) ProtoMessage() {}
 
 func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[8]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -538,7 +653,7 @@ func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{8}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SubscribeRequest) GetTopic() string {
@@ -567,7 +682,7 @@ type EventEnvelope struct {
 
 func (x *EventEnvelope) Reset() {
 	*x = EventEnvelope{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[9]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -579,7 +694,7 @@ func (x *EventEnvelope) String() string {
 func (*EventEnvelope) ProtoMessage() {}
 
 func (x *EventEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[9]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -592,7 +707,7 @@ func (x *EventEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventEnvelope.ProtoReflect.Descriptor instead.
 func (*EventEnvelope) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{9}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *EventEnvelope) GetMessageId() string {
@@ -632,7 +747,7 @@ type GetStateRequest struct {
 
 func (x *GetStateRequest) Reset() {
 	*x = GetStateRequest{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[10]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -644,7 +759,7 @@ func (x *GetStateRequest) String() string {
 func (*GetStateRequest) ProtoMessage() {}
 
 func (x *GetStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[10]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -657,7 +772,7 @@ func (x *GetStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStateRequest.ProtoReflect.Descriptor instead.
 func (*GetStateRequest) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{10}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetStateRequest) GetKey() string {
@@ -677,7 +792,7 @@ type GetStateResponse struct {
 
 func (x *GetStateResponse) Reset() {
 	*x = GetStateResponse{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[11]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -689,7 +804,7 @@ func (x *GetStateResponse) String() string {
 func (*GetStateResponse) ProtoMessage() {}
 
 func (x *GetStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[11]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -702,7 +817,7 @@ func (x *GetStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStateResponse.ProtoReflect.Descriptor instead.
 func (*GetStateResponse) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{11}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetStateResponse) GetValue() []byte {
@@ -733,7 +848,7 @@ type SetStateRequest struct {
 
 func (x *SetStateRequest) Reset() {
 	*x = SetStateRequest{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[12]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +860,7 @@ func (x *SetStateRequest) String() string {
 func (*SetStateRequest) ProtoMessage() {}
 
 func (x *SetStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[12]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +873,7 @@ func (x *SetStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetStateRequest.ProtoReflect.Descriptor instead.
 func (*SetStateRequest) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{12}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SetStateRequest) GetKey() string {
@@ -791,7 +906,7 @@ type SetStateResponse struct {
 
 func (x *SetStateResponse) Reset() {
 	*x = SetStateResponse{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[13]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -803,7 +918,7 @@ func (x *SetStateResponse) String() string {
 func (*SetStateResponse) ProtoMessage() {}
 
 func (x *SetStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[13]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -816,7 +931,7 @@ func (x *SetStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetStateResponse.ProtoReflect.Descriptor instead.
 func (*SetStateResponse) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{13}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SetStateResponse) GetVersion() int64 {
@@ -835,7 +950,7 @@ type DeleteStateRequest struct {
 
 func (x *DeleteStateRequest) Reset() {
 	*x = DeleteStateRequest{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[14]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -847,7 +962,7 @@ func (x *DeleteStateRequest) String() string {
 func (*DeleteStateRequest) ProtoMessage() {}
 
 func (x *DeleteStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[14]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -860,7 +975,7 @@ func (x *DeleteStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteStateRequest.ProtoReflect.Descriptor instead.
 func (*DeleteStateRequest) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{14}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DeleteStateRequest) GetKey() string {
@@ -879,7 +994,7 @@ type DeleteStateResponse struct {
 
 func (x *DeleteStateResponse) Reset() {
 	*x = DeleteStateResponse{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[15]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1006,7 @@ func (x *DeleteStateResponse) String() string {
 func (*DeleteStateResponse) ProtoMessage() {}
 
 func (x *DeleteStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[15]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1019,7 @@ func (x *DeleteStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteStateResponse.ProtoReflect.Descriptor instead.
 func (*DeleteStateResponse) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{15}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DeleteStateResponse) GetSuccess() bool {
@@ -922,7 +1037,7 @@ type StatusRequest struct {
 
 func (x *StatusRequest) Reset() {
 	*x = StatusRequest{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[16]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -934,7 +1049,7 @@ func (x *StatusRequest) String() string {
 func (*StatusRequest) ProtoMessage() {}
 
 func (x *StatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[16]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -947,7 +1062,7 @@ func (x *StatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusRequest.ProtoReflect.Descriptor instead.
 func (*StatusRequest) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{16}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{17}
 }
 
 type StatusResponse struct {
@@ -975,7 +1090,7 @@ type StatusResponse struct {
 
 func (x *StatusResponse) Reset() {
 	*x = StatusResponse{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[17]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -987,7 +1102,7 @@ func (x *StatusResponse) String() string {
 func (*StatusResponse) ProtoMessage() {}
 
 func (x *StatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[17]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1000,7 +1115,7 @@ func (x *StatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusResponse.ProtoReflect.Descriptor instead.
 func (*StatusResponse) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{17}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *StatusResponse) GetBrokerConnected() bool {
@@ -1043,7 +1158,7 @@ type PayloadLimits struct {
 
 func (x *PayloadLimits) Reset() {
 	*x = PayloadLimits{}
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[18]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1170,7 @@ func (x *PayloadLimits) String() string {
 func (*PayloadLimits) ProtoMessage() {}
 
 func (x *PayloadLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[18]
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1183,7 @@ func (x *PayloadLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PayloadLimits.ProtoReflect.Descriptor instead.
 func (*PayloadLimits) Descriptor() ([]byte, []int) {
-	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{18}
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PayloadLimits) GetMaxPayloadBytes() int64 {
@@ -1096,12 +1211,13 @@ var File_api_runtime_v1_qunerve_proto protoreflect.FileDescriptor
 
 const file_api_runtime_v1_qunerve_proto_rawDesc = "" +
 	"\n" +
-	"\x1capi/runtime/v1/qunerve.proto\x12\x12qunerve.runtime.v1\"\xee\x01\n" +
+	"\x1capi/runtime/v1/qunerve.proto\x12\x12qunerve.runtime.v1\"\x95\x02\n" +
 	"\rInvokeRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x16\n" +
 	"\x06method\x18\x02 \x01(\tR\x06method\x12\x18\n" +
 	"\apayload\x18\x03 \x01(\fR\apayload\x12K\n" +
-	"\bmetadata\x18\x04 \x03(\v2/.qunerve.runtime.v1.InvokeRequest.MetadataEntryR\bmetadata\x1a;\n" +
+	"\bmetadata\x18\x04 \x03(\v2/.qunerve.runtime.v1.InvokeRequest.MetadataEntryR\bmetadata\x12%\n" +
+	"\x0ecaller_service\x18\x05 \x01(\tR\rcallerService\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb5\x01\n" +
@@ -1116,11 +1232,17 @@ const file_api_runtime_v1_qunerve_proto_rawDesc = "" +
 	"\x06result\x18\x02 \x01(\v2$.qunerve.runtime.v1.InvocationResultH\x00R\x06resultB\x05\n" +
 	"\x03msg\"1\n" +
 	"\fRegistration\x12!\n" +
-	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"n\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"\xdc\x01\n" +
 	"\n" +
 	"ServeToApp\x12#\n" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12;\n" +
-	"\arequest\x18\x02 \x01(\v2!.qunerve.runtime.v1.InvokeRequestR\arequest\"\xf4\x01\n" +
+	"\arequest\x18\x02 \x01(\v2!.qunerve.runtime.v1.InvokeRequestR\arequest\x12:\n" +
+	"\x06caller\x18\x03 \x01(\v2\".qunerve.runtime.v1.CallerIdentityR\x06caller\x120\n" +
+	"\x14caller_invocation_id\x18\x04 \x01(\tR\x12callerInvocationId\"h\n" +
+	"\x0eCallerIdentity\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
+	"\fservice_name\x18\x02 \x01(\tR\vserviceName\x12\x1a\n" +
+	"\bverified\x18\x03 \x01(\bR\bverified\"\xf4\x01\n" +
 	"\x10InvocationResult\x12#\n" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12\x18\n" +
 	"\apayload\x18\x02 \x01(\fR\apayload\x12N\n" +
@@ -1198,64 +1320,66 @@ func file_api_runtime_v1_qunerve_proto_rawDescGZIP() []byte {
 	return file_api_runtime_v1_qunerve_proto_rawDescData
 }
 
-var file_api_runtime_v1_qunerve_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_api_runtime_v1_qunerve_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_api_runtime_v1_qunerve_proto_goTypes = []any{
 	(*InvokeRequest)(nil),       // 0: qunerve.runtime.v1.InvokeRequest
 	(*InvokeResponse)(nil),      // 1: qunerve.runtime.v1.InvokeResponse
 	(*ServeToSidecar)(nil),      // 2: qunerve.runtime.v1.ServeToSidecar
 	(*Registration)(nil),        // 3: qunerve.runtime.v1.Registration
 	(*ServeToApp)(nil),          // 4: qunerve.runtime.v1.ServeToApp
-	(*InvocationResult)(nil),    // 5: qunerve.runtime.v1.InvocationResult
-	(*PublishRequest)(nil),      // 6: qunerve.runtime.v1.PublishRequest
-	(*PublishResponse)(nil),     // 7: qunerve.runtime.v1.PublishResponse
-	(*SubscribeRequest)(nil),    // 8: qunerve.runtime.v1.SubscribeRequest
-	(*EventEnvelope)(nil),       // 9: qunerve.runtime.v1.EventEnvelope
-	(*GetStateRequest)(nil),     // 10: qunerve.runtime.v1.GetStateRequest
-	(*GetStateResponse)(nil),    // 11: qunerve.runtime.v1.GetStateResponse
-	(*SetStateRequest)(nil),     // 12: qunerve.runtime.v1.SetStateRequest
-	(*SetStateResponse)(nil),    // 13: qunerve.runtime.v1.SetStateResponse
-	(*DeleteStateRequest)(nil),  // 14: qunerve.runtime.v1.DeleteStateRequest
-	(*DeleteStateResponse)(nil), // 15: qunerve.runtime.v1.DeleteStateResponse
-	(*StatusRequest)(nil),       // 16: qunerve.runtime.v1.StatusRequest
-	(*StatusResponse)(nil),      // 17: qunerve.runtime.v1.StatusResponse
-	(*PayloadLimits)(nil),       // 18: qunerve.runtime.v1.PayloadLimits
-	nil,                         // 19: qunerve.runtime.v1.InvokeRequest.MetadataEntry
-	nil,                         // 20: qunerve.runtime.v1.InvokeResponse.MetadataEntry
-	nil,                         // 21: qunerve.runtime.v1.InvocationResult.MetadataEntry
-	nil,                         // 22: qunerve.runtime.v1.PublishRequest.MetadataEntry
-	nil,                         // 23: qunerve.runtime.v1.EventEnvelope.MetadataEntry
+	(*CallerIdentity)(nil),      // 5: qunerve.runtime.v1.CallerIdentity
+	(*InvocationResult)(nil),    // 6: qunerve.runtime.v1.InvocationResult
+	(*PublishRequest)(nil),      // 7: qunerve.runtime.v1.PublishRequest
+	(*PublishResponse)(nil),     // 8: qunerve.runtime.v1.PublishResponse
+	(*SubscribeRequest)(nil),    // 9: qunerve.runtime.v1.SubscribeRequest
+	(*EventEnvelope)(nil),       // 10: qunerve.runtime.v1.EventEnvelope
+	(*GetStateRequest)(nil),     // 11: qunerve.runtime.v1.GetStateRequest
+	(*GetStateResponse)(nil),    // 12: qunerve.runtime.v1.GetStateResponse
+	(*SetStateRequest)(nil),     // 13: qunerve.runtime.v1.SetStateRequest
+	(*SetStateResponse)(nil),    // 14: qunerve.runtime.v1.SetStateResponse
+	(*DeleteStateRequest)(nil),  // 15: qunerve.runtime.v1.DeleteStateRequest
+	(*DeleteStateResponse)(nil), // 16: qunerve.runtime.v1.DeleteStateResponse
+	(*StatusRequest)(nil),       // 17: qunerve.runtime.v1.StatusRequest
+	(*StatusResponse)(nil),      // 18: qunerve.runtime.v1.StatusResponse
+	(*PayloadLimits)(nil),       // 19: qunerve.runtime.v1.PayloadLimits
+	nil,                         // 20: qunerve.runtime.v1.InvokeRequest.MetadataEntry
+	nil,                         // 21: qunerve.runtime.v1.InvokeResponse.MetadataEntry
+	nil,                         // 22: qunerve.runtime.v1.InvocationResult.MetadataEntry
+	nil,                         // 23: qunerve.runtime.v1.PublishRequest.MetadataEntry
+	nil,                         // 24: qunerve.runtime.v1.EventEnvelope.MetadataEntry
 }
 var file_api_runtime_v1_qunerve_proto_depIdxs = []int32{
-	19, // 0: qunerve.runtime.v1.InvokeRequest.metadata:type_name -> qunerve.runtime.v1.InvokeRequest.MetadataEntry
-	20, // 1: qunerve.runtime.v1.InvokeResponse.metadata:type_name -> qunerve.runtime.v1.InvokeResponse.MetadataEntry
+	20, // 0: qunerve.runtime.v1.InvokeRequest.metadata:type_name -> qunerve.runtime.v1.InvokeRequest.MetadataEntry
+	21, // 1: qunerve.runtime.v1.InvokeResponse.metadata:type_name -> qunerve.runtime.v1.InvokeResponse.MetadataEntry
 	3,  // 2: qunerve.runtime.v1.ServeToSidecar.registration:type_name -> qunerve.runtime.v1.Registration
-	5,  // 3: qunerve.runtime.v1.ServeToSidecar.result:type_name -> qunerve.runtime.v1.InvocationResult
+	6,  // 3: qunerve.runtime.v1.ServeToSidecar.result:type_name -> qunerve.runtime.v1.InvocationResult
 	0,  // 4: qunerve.runtime.v1.ServeToApp.request:type_name -> qunerve.runtime.v1.InvokeRequest
-	21, // 5: qunerve.runtime.v1.InvocationResult.metadata:type_name -> qunerve.runtime.v1.InvocationResult.MetadataEntry
-	22, // 6: qunerve.runtime.v1.PublishRequest.metadata:type_name -> qunerve.runtime.v1.PublishRequest.MetadataEntry
-	23, // 7: qunerve.runtime.v1.EventEnvelope.metadata:type_name -> qunerve.runtime.v1.EventEnvelope.MetadataEntry
-	18, // 8: qunerve.runtime.v1.StatusResponse.payload_limits:type_name -> qunerve.runtime.v1.PayloadLimits
-	0,  // 9: qunerve.runtime.v1.QunerveRuntime.Invoke:input_type -> qunerve.runtime.v1.InvokeRequest
-	2,  // 10: qunerve.runtime.v1.QunerveRuntime.Serve:input_type -> qunerve.runtime.v1.ServeToSidecar
-	6,  // 11: qunerve.runtime.v1.QunerveRuntime.Publish:input_type -> qunerve.runtime.v1.PublishRequest
-	8,  // 12: qunerve.runtime.v1.QunerveRuntime.Subscribe:input_type -> qunerve.runtime.v1.SubscribeRequest
-	10, // 13: qunerve.runtime.v1.QunerveRuntime.GetState:input_type -> qunerve.runtime.v1.GetStateRequest
-	12, // 14: qunerve.runtime.v1.QunerveRuntime.SetState:input_type -> qunerve.runtime.v1.SetStateRequest
-	14, // 15: qunerve.runtime.v1.QunerveRuntime.DeleteState:input_type -> qunerve.runtime.v1.DeleteStateRequest
-	16, // 16: qunerve.runtime.v1.QunerveRuntime.Status:input_type -> qunerve.runtime.v1.StatusRequest
-	1,  // 17: qunerve.runtime.v1.QunerveRuntime.Invoke:output_type -> qunerve.runtime.v1.InvokeResponse
-	4,  // 18: qunerve.runtime.v1.QunerveRuntime.Serve:output_type -> qunerve.runtime.v1.ServeToApp
-	7,  // 19: qunerve.runtime.v1.QunerveRuntime.Publish:output_type -> qunerve.runtime.v1.PublishResponse
-	9,  // 20: qunerve.runtime.v1.QunerveRuntime.Subscribe:output_type -> qunerve.runtime.v1.EventEnvelope
-	11, // 21: qunerve.runtime.v1.QunerveRuntime.GetState:output_type -> qunerve.runtime.v1.GetStateResponse
-	13, // 22: qunerve.runtime.v1.QunerveRuntime.SetState:output_type -> qunerve.runtime.v1.SetStateResponse
-	15, // 23: qunerve.runtime.v1.QunerveRuntime.DeleteState:output_type -> qunerve.runtime.v1.DeleteStateResponse
-	17, // 24: qunerve.runtime.v1.QunerveRuntime.Status:output_type -> qunerve.runtime.v1.StatusResponse
-	17, // [17:25] is the sub-list for method output_type
-	9,  // [9:17] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	5,  // 5: qunerve.runtime.v1.ServeToApp.caller:type_name -> qunerve.runtime.v1.CallerIdentity
+	22, // 6: qunerve.runtime.v1.InvocationResult.metadata:type_name -> qunerve.runtime.v1.InvocationResult.MetadataEntry
+	23, // 7: qunerve.runtime.v1.PublishRequest.metadata:type_name -> qunerve.runtime.v1.PublishRequest.MetadataEntry
+	24, // 8: qunerve.runtime.v1.EventEnvelope.metadata:type_name -> qunerve.runtime.v1.EventEnvelope.MetadataEntry
+	19, // 9: qunerve.runtime.v1.StatusResponse.payload_limits:type_name -> qunerve.runtime.v1.PayloadLimits
+	0,  // 10: qunerve.runtime.v1.QunerveRuntime.Invoke:input_type -> qunerve.runtime.v1.InvokeRequest
+	2,  // 11: qunerve.runtime.v1.QunerveRuntime.Serve:input_type -> qunerve.runtime.v1.ServeToSidecar
+	7,  // 12: qunerve.runtime.v1.QunerveRuntime.Publish:input_type -> qunerve.runtime.v1.PublishRequest
+	9,  // 13: qunerve.runtime.v1.QunerveRuntime.Subscribe:input_type -> qunerve.runtime.v1.SubscribeRequest
+	11, // 14: qunerve.runtime.v1.QunerveRuntime.GetState:input_type -> qunerve.runtime.v1.GetStateRequest
+	13, // 15: qunerve.runtime.v1.QunerveRuntime.SetState:input_type -> qunerve.runtime.v1.SetStateRequest
+	15, // 16: qunerve.runtime.v1.QunerveRuntime.DeleteState:input_type -> qunerve.runtime.v1.DeleteStateRequest
+	17, // 17: qunerve.runtime.v1.QunerveRuntime.Status:input_type -> qunerve.runtime.v1.StatusRequest
+	1,  // 18: qunerve.runtime.v1.QunerveRuntime.Invoke:output_type -> qunerve.runtime.v1.InvokeResponse
+	4,  // 19: qunerve.runtime.v1.QunerveRuntime.Serve:output_type -> qunerve.runtime.v1.ServeToApp
+	8,  // 20: qunerve.runtime.v1.QunerveRuntime.Publish:output_type -> qunerve.runtime.v1.PublishResponse
+	10, // 21: qunerve.runtime.v1.QunerveRuntime.Subscribe:output_type -> qunerve.runtime.v1.EventEnvelope
+	12, // 22: qunerve.runtime.v1.QunerveRuntime.GetState:output_type -> qunerve.runtime.v1.GetStateResponse
+	14, // 23: qunerve.runtime.v1.QunerveRuntime.SetState:output_type -> qunerve.runtime.v1.SetStateResponse
+	16, // 24: qunerve.runtime.v1.QunerveRuntime.DeleteState:output_type -> qunerve.runtime.v1.DeleteStateResponse
+	18, // 25: qunerve.runtime.v1.QunerveRuntime.Status:output_type -> qunerve.runtime.v1.StatusResponse
+	18, // [18:26] is the sub-list for method output_type
+	10, // [10:18] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_api_runtime_v1_qunerve_proto_init() }
@@ -1273,7 +1397,7 @@ func file_api_runtime_v1_qunerve_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_runtime_v1_qunerve_proto_rawDesc), len(file_api_runtime_v1_qunerve_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

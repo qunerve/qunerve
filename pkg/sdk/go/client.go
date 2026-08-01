@@ -49,6 +49,36 @@ type Invocation struct {
 	Method   string
 	Payload  []byte
 	Metadata map[string]string
+	// Caller is the runtime's own statement of who issued this invocation.
+	// It is read-only and cannot be produced by a caller writing metadata.
+	Caller Caller
+	// CallerInvocationID is the identifier the calling sidecar assigned to
+	// this invocation. It is stable across every routing path, so it
+	// correlates the two ends of one call — the value to log or store when
+	// tracing a request back to its caller. Empty unless Caller.Verified,
+	// because it arrives in metadata the caller controls and is only
+	// trustworthy once that caller has been established.
+	CallerInvocationID string
+}
+
+// Caller identifies who issued an invocation, as established by the runtime
+// rather than claimed by the application that sent it.
+//
+// The two names differ in strength. NodeID is the calling sidecar, bound to
+// the identity certificate that signed for this call. ServiceName is the
+// calling application's own declaration, relayed and signed by that sidecar:
+// several applications may share one sidecar, so within that sidecar an
+// application can name a peer application. Treat NodeID as authoritative;
+// treat ServiceName as authoritative only as far as the calling sidecar's
+// local socket is trusted.
+//
+// Verified is false only where the deployment admits calls carrying no
+// assertion, and both names are then empty. An invocation whose assertion was
+// present but did not check out never reaches a handler.
+type Caller struct {
+	NodeID      string
+	ServiceName string
+	Verified    bool
 }
 
 // InvocationHandler answers one invocation. A non-nil error is propagated to

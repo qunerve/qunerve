@@ -1,9 +1,18 @@
 package embedded
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
+	"time"
+
+	"crypto/tls"
+	"crypto/x509"
+	"net/url"
+
+	"github.com/qunerve/qunerve/internal/natspki"
+	"github.com/qunerve/qunerve/internal/project"
 
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/ports"
@@ -132,5 +141,111 @@ func TestOptionsValidation(t *testing.T) {
 				t.Error("resolve() = nil error, want validation failure")
 			}
 		})
+	}
+}
+
+// A handler reaches a verified caller through the SDK's own types, with the
+// service name the calling application declared.
+//
+// The runtime is composed from an identity directly rather than from a badge:
+// a badge-backed Security source requires a TLS broker, and the badge-to-
+// identity link is pinned separately by
+// TestFromBadgeKeepsThePeeringIdentityForSigning. Together the two cover the
+// chain from badge to handler.
+//
+// Its sidecar-mode twin lives in pkg/sdk/go/sidecar and asserts the same
+// values through the gRPC surface; the two must agree.
+func TestEmbeddedCallerIdentityReachesHandler(t *testing.T) {
+	natsURL := natstest.StartWithControlPlane(t)
+
+	client, err := newClient(&project.RuntimeConfig{
+		NodeID:              "api",
+		BrokerType:          "nats",
+		BrokerURL:           natsURL,
+		ConnectionTimeoutMs: 5000,
+		Identity:            signingIdentity(t, "api"),
+	}, identity("api", qunerve.Info{Name: "orders"}))
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	t.Cleanup(func() { client.Close() })
+
+	seen := make(chan qunerve.Invocation, 1)
+	serveCtx, stopServing := context.WithCancel(context.Background())
+	t.Cleanup(stopServing)
+	go client.Serve(serveCtx, "inventory-service", func(_ context.Context, inv qunerve.Invocation) ([]byte, error) { //nolint:errcheck // cancelled in cleanup
+		// waitInvocable's readiness probes share this handler; recording
+		// only the call under test keeps them out of the channel.
+		if inv.Method == "reserve" {
+			seen <- inv
+		}
+		return []byte("ok"), nil
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	waitInvocable(t, client, "inventory-service")
+	if _, _, err := client.Invoke(ctx, "inventory-service", "reserve", []byte("sku"), nil); err != nil {
+		t.Fatalf("Invoke: %v", err)
+	}
+
+	inv := <-seen
+	if !inv.Caller.Verified {
+		t.Fatalf("handler saw an unverified caller: %+v", inv.Caller)
+	}
+	if inv.Caller.NodeID != "api" {
+		t.Errorf("caller node = %q, want api", inv.Caller.NodeID)
+	}
+	if inv.Caller.ServiceName != "orders" {
+		t.Errorf("caller service = %q, want the declared orders", inv.Caller.ServiceName)
+	}
+	if inv.CallerInvocationID == "" {
+		t.Error("no caller-assigned invocation ID reached the handler")
+	}
+}
+
+// signingIdentity issues one node's signing identity, shaped as the security
+// domain issues them: identity in a single URI SAN.
+func signingIdentity(t *testing.T, node string) *project.ResolvedIdentity {
+	t.Helper()
+	ca, err := natspki.GenerateCA()
+	if err != nil {
+		t.Fatalf("GenerateCA: %v", err)
+	}
+	uri, err := url.Parse("spiffe://qunerve/" + node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM, keyPEM, err := ca.IssueLeaf(node, nil, natspki.WithURISAN(uri))
+	if err != nil {
+		t.Fatalf("IssueLeaf(%s): %v", node, err)
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatalf("X509KeyPair: %v", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca.CertPEM) {
+		t.Fatal("parse CA certificate")
+	}
+	return &project.ResolvedIdentity{CA: pool, Certificate: cert}
+}
+
+// waitInvocable blocks until service answers: a Serve registration is
+// acknowledged locally before its broker subscription is established.
+func waitInvocable(t *testing.T, c qunerve.Client, service string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		_, _, err := c.Invoke(ctx, service, "ping", nil, nil)
+		cancel()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never became invocable: %v", service, err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

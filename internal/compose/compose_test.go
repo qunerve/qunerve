@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -174,5 +175,28 @@ func TestNewRuntimeControlStartupFailureDoesNotLeakReporterWorker(t *testing.T) 
 			t.Fatalf("goroutine count did not settle after a failed NewRuntime: before=%d, after=%d", before, runtime.NumGoroutine())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A sidecar told to require caller assertions, in a deployment that issues no
+// identities, cannot sign its own calls and cannot verify anyone else's.
+// Starting anyway would leave it refusing every inbound call while emitting
+// outbound ones no callee can attribute, so it refuses to start at all — and
+// says which of the two settings is unsatisfiable.
+func TestNewRuntimeRefusesRequiredCallerIdentityWithoutMaterial(t *testing.T) {
+	url := natstest.StartWithControlPlane(t)
+
+	_, err := NewRuntime(context.Background(), &project.RuntimeConfig{
+		NodeID:                "node-a",
+		BrokerType:            "nats",
+		BrokerURL:             url,
+		ConnectionTimeoutMs:   5000,
+		RequireCallerIdentity: true,
+	}, tracing.Identity{NodeID: "node-a"})
+	if err == nil {
+		t.Fatal("NewRuntime started with caller identity required but no identity material")
+	}
+	if !strings.Contains(err.Error(), "caller identity") {
+		t.Errorf("error does not name the unsatisfiable setting: %v", err)
 	}
 }

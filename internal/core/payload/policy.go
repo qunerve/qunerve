@@ -30,6 +30,18 @@ const (
 	// than assumed.
 	MaxRuntimeMetadataBytes = 8 << 10
 
+	// MaxCallerAssertionBytes is the share of the runtime budget reserved
+	// for the caller assertion and the invocation ID it binds.
+	//
+	// It is a reservation rather than a check because the assertion is
+	// attached after this package has already sized the message: signing
+	// must precede routing, and this check is outermost. Reserving the
+	// assertion's bound here, and bounding the assertion itself at the point
+	// it is produced, is what keeps the runtime's own metadata inside the
+	// budget it claims. Trace context is therefore trimmed against the
+	// remainder, not the whole.
+	MaxCallerAssertionBytes = 4 << 10
+
 	// MaxIdentifierBytes bounds a service or method name. Both travel in
 	// the envelope, and an identifier longer than this is a defect
 	// independent of any size policy.

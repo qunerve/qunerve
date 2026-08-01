@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -174,4 +175,44 @@ func verifyHelloIdentity(ctx context.Context, claimedNodeID string) error {
 		return fmt.Errorf("peering: no certificate presented")
 	}
 	return requirePeeringURI(tlsInfo.State.PeerCertificates[0], claimedNodeID)
+}
+
+// peerNodeID reports the identity in the certificate presented on this RPC's
+// own connection, or the empty string when the connection carries none.
+//
+// It reads the certificate of the call in hand rather than consulting the
+// session manager. An inbound Invoke is not associated with a control
+// session — a peer may open an authenticated connection and invoke without
+// ever establishing one — so a session-keyed lookup would answer about an
+// unrelated connection, or about no connection at all.
+//
+// A plaintext connection yields the empty string rather than an error: the
+// listener's own mutual-TLS requirement, not this function, is what closes
+// that path when peering identities are configured.
+func peerNodeID(ctx context.Context) (string, error) {
+	p, ok := peer.FromContext(ctx)
+	if !ok {
+		return "", nil
+	}
+	tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo)
+	if !ok {
+		return "", nil
+	}
+	if len(tlsInfo.State.PeerCertificates) == 0 {
+		return "", fmt.Errorf("peering: no certificate presented")
+	}
+	leaf := tlsInfo.State.PeerCertificates[0]
+	if len(leaf.URIs) != 1 {
+		return "", fmt.Errorf("peering: certificate carries %d URI SAN(s), want exactly one", len(leaf.URIs))
+	}
+	uri := leaf.URIs[0]
+	// Derived from the path, then checked by rebuilding the whole identity:
+	// the name is only accepted if it reproduces the URI the certificate
+	// actually carries, so no other scheme or trust domain can be read as a
+	// peering identity.
+	name := strings.TrimPrefix(uri.Path, "/")
+	if name == "" || uri.String() != peeringURI(name) {
+		return "", fmt.Errorf("peering: certificate identity %q is not a peering identity", uri.String())
+	}
+	return name, nil
 }

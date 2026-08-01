@@ -1,6 +1,8 @@
 package config
 
 import (
+	"github.com/qunerve/qunerve/internal/natspki"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -353,5 +355,92 @@ control:
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "absent.yaml")); err == nil {
 		t.Fatal("Load succeeded on missing file, want error")
+	}
+}
+
+// The peering certificate a legacy config file names is also this runtime's
+// signing identity. Resolving it only into Peering.TLS would leave a
+// legacy-configured runtime unable to state who it is on a call, while an
+// identically credentialed project-configured one could.
+func TestResolveKeepsThePeeringCertificateAsSigningIdentity(t *testing.T) {
+	ca, err := natspki.GenerateCA()
+	if err != nil {
+		t.Fatalf("GenerateCA: %v", err)
+	}
+	uri, err := url.Parse("spiffe://qunerve/n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM, keyPEM, err := ca.IssueLeaf("n1", nil, natspki.WithURISAN(uri))
+	if err != nil {
+		t.Fatalf("IssueLeaf: %v", err)
+	}
+	dir := t.TempDir()
+	caFile := filepath.Join(dir, "ca.pem")
+	certFile := filepath.Join(dir, "cert.pem")
+	keyFile := filepath.Join(dir, "key.pem")
+	for path, data := range map[string][]byte{caFile: ca.CertPEM, certFile: certPEM, keyFile: keyPEM} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	cfg, err := Load(writeConfig(t, `
+node:
+  id: "n1"
+  ipc_socket_path: "/tmp/q.sock"
+broker:
+  type: "nats"
+  url: "nats://127.0.0.1:4222"
+security:
+  allow_insecure_broker: true
+peering:
+  enabled: true
+  listen_addr: ":9091"
+  tls:
+    ca_file: "`+caFile+`"
+    cert_file: "`+certFile+`"
+    key_file: "`+keyFile+`"
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	rc, err := cfg.Resolve()
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if rc.Identity == nil {
+		t.Fatal("Identity is nil though the config names a peering certificate")
+	}
+	if rc.Identity.CA == nil || len(rc.Identity.Certificate.Certificate) == 0 {
+		t.Error("Identity carries no usable material")
+	}
+	if rc.Peering.TLS == nil {
+		t.Error("Peering.TLS was lost")
+	}
+}
+
+// A config file naming no peering certificate leaves nothing to sign with,
+// rather than a half-populated identity.
+func TestResolveWithoutPeeringTLSResolvesNoSigningIdentity(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `
+node:
+  id: "n1"
+  ipc_socket_path: "/tmp/q.sock"
+broker:
+  type: "nats"
+  url: "nats://127.0.0.1:4222"
+security:
+  allow_insecure_broker: true
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	rc, err := cfg.Resolve()
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if rc.Identity != nil {
+		t.Error("Identity is set though the config names no certificate")
 	}
 }

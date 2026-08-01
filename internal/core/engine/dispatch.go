@@ -72,7 +72,11 @@ func (r *localRegistry) pick(serviceName string) *ServeSession {
 // is registered (or it closed before accepting the invocation), a
 // *HandlerError when the application handler failed, and ctx.Err() when the
 // caller gave up first.
-func (e *engineImpl) DispatchLocal(ctx context.Context, serviceName, method string, payload []byte, metadata map[string]string) ([]byte, map[string]string, error) {
+//
+// peer is what the delivering transport established about the call on its
+// own, or nil for a source that establishes nothing. It is checked in full
+// against the caller assertion travelling in metadata.
+func (e *engineImpl) DispatchLocal(ctx context.Context, serviceName, method string, payload []byte, metadata map[string]string, peer *PeerCall) ([]byte, map[string]string, error) {
 	if err := ValidServiceName(serviceName); err != nil {
 		return nil, nil, err
 	}
@@ -82,7 +86,7 @@ func (e *engineImpl) DispatchLocal(ctx context.Context, serviceName, method stri
 		return nil, nil, ports.ErrNoResponder
 	}
 
-	reply, err := s.deliver(ctx, method, payload, metadata)
+	reply, err := s.deliver(ctx, method, payload, metadata, peer)
 	switch {
 	case errors.Is(err, errSessionClosed):
 		return nil, nil, ports.ErrNoResponder

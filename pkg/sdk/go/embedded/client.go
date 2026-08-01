@@ -29,6 +29,13 @@ const defaultInvokeTimeout = 30 * time.Second
 type client struct {
 	rt *compose.Runtime
 
+	// callerService is this application's own declared name, sent inward on
+	// every invocation for the runtime to sign into its caller assertion.
+	// Embedded mode calls the engine directly rather than through the
+	// app-facing protocol, so the declaration is carried here instead of on
+	// an InvokeRequest.
+	callerService string
+
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -71,6 +78,7 @@ func (c *client) Invoke(ctx context.Context, service, method string, payload []b
 		attribute.String("qunerve.method", method),
 	)
 	meta := c.rt.Tracing.InjectMap(ctx, metadata)
+	meta = engine.DeclareCaller(meta, c.callerService)
 
 	payload, replyMeta, err := c.rt.Engine.Invoke(ctx, service, method, payload, meta)
 	tracing.End(span, err)
@@ -128,6 +136,12 @@ func (c *client) dispatch(ctx context.Context, session *engine.ServeSession, inv
 		Method:   inv.Method,
 		Payload:  inv.Payload,
 		Metadata: inv.Metadata,
+		Caller: qunerve.Caller{
+			NodeID:      inv.Caller.NodeID,
+			ServiceName: inv.Caller.ServiceName,
+			Verified:    inv.Caller.Verified,
+		},
+		CallerInvocationID: inv.CallerInvocationID,
 	})
 	tracing.End(span, err)
 
