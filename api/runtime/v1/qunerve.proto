@@ -32,14 +32,27 @@ service QunerveRuntime {
 
 // --- Common Message Structures ---
 
+// Size bounds apply to every payload and metadata field below. The payload
+// bound is resolved by the runtime when it connects to its broker and is
+// reported by Status as PayloadLimits; the metadata bounds are fixed. Both
+// are identical on every routing path, and exceeding either fails the call
+// with RESOURCE_EXHAUSTED before anything is transmitted. Metadata the
+// runtime injects, including W3C trace context, is budgeted separately and
+// does not count against an application's metadata bound.
+
 message InvokeRequest {
+  // service_name and method are each limited to 256 bytes.
   string service_name = 1;
   string method = 2;
+  // Limited to PayloadLimits.max_payload_bytes.
   bytes payload = 3;
-  map<string, string> metadata = 4; // Tracing context, correlation IDs
+  // Tracing context, correlation IDs. Limited to
+  // PayloadLimits.max_metadata_bytes and max_metadata_entries.
+  map<string, string> metadata = 4;
 }
 
 message InvokeResponse {
+  // Limited to PayloadLimits.max_payload_bytes.
   bytes payload = 1;
   map<string, string> metadata = 2;
 }
@@ -62,18 +75,25 @@ message ServeToApp {
   InvokeRequest request = 2;
 }
 
+// An oversized payload is refused to the application that produced it,
+// since only that application can make it smaller.
 message InvocationResult {
   string invocation_id = 1;
+  // Limited to PayloadLimits.max_payload_bytes.
   bytes payload = 2;
   map<string, string> metadata = 3;
-  string error = 4; // Non-empty signals a handler failure
+  // Non-empty signals a handler failure. Truncated if long: an error
+  // message is never worth failing an otherwise valid reply over.
+  string error = 4;
 }
 
 // --- Pub/Sub Structures ---
 
 message PublishRequest {
   string topic = 1;
+  // Limited to PayloadLimits.max_payload_bytes.
   bytes payload = 2;
+  // Limited to PayloadLimits.max_metadata_bytes and max_metadata_entries.
   map<string, string> metadata = 3;
 }
 
@@ -106,6 +126,9 @@ message GetStateResponse {
 
 message SetStateRequest {
   string key = 1;
+  // Limited to PayloadLimits.max_payload_bytes. A value stored under a
+  // larger earlier limit stays readable: the bound is on what may be
+  // written, not on what may be read back.
   bytes value = 2;
   int64 expected_version = 3; // Enforce optimistic lock, 0 to skip
 }
@@ -140,4 +163,22 @@ message StatusResponse {
   // with a different (or absent) identity instead of falsely appearing
   // to be the original instance.
   string instance_id = 2;
+  // The limits this runtime enforces on what an application may send.
+  // Resolved when the runtime connects to its broker and fixed for its
+  // lifetime, so a caller may read them once and cache the result.
+  PayloadLimits payload_limits = 3;
+}
+
+// PayloadLimits reports the bounds an application must stay within. They
+// are identical on every routing path: a payload the runtime accepts
+// travels the broker or a direct peer connection with the same outcome.
+message PayloadLimits {
+  // Largest payload accepted by Invoke, Publish, SetState, and an
+  // invocation's reply.
+  int64 max_payload_bytes = 1;
+  // Bounds on application-supplied metadata. Metadata the runtime adds,
+  // including trace context, is budgeted separately and does not count
+  // against these.
+  int64 max_metadata_bytes = 2;
+  int64 max_metadata_entries = 3;
 }

@@ -2,6 +2,7 @@ package embedded
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -10,6 +11,8 @@ import (
 
 	"github.com/qunerve/qunerve/internal/compose"
 	"github.com/qunerve/qunerve/internal/core/engine"
+	payloadpkg "github.com/qunerve/qunerve/internal/core/payload"
+	"github.com/qunerve/qunerve/internal/ports"
 	"github.com/qunerve/qunerve/internal/tracing"
 	qunerve "github.com/qunerve/qunerve/pkg/sdk/go"
 )
@@ -31,6 +34,19 @@ type client struct {
 }
 
 var _ qunerve.Client = (*client)(nil)
+
+// Limits reports the runtime's payload bounds. Embedded mode reads them
+// from the composed runtime directly rather than over a status call, and
+// crosses no transport, so the same policy governs both modes without a
+// second path to keep in step.
+func (c *client) Limits(context.Context) (qunerve.Limits, error) {
+	p := c.rt.PayloadLimits()
+	return qunerve.Limits{
+		MaxPayloadBytes:    p.MaxPayloadBytes,
+		MaxMetadataBytes:   payloadpkg.MaxApplicationMetadataBytes,
+		MaxMetadataEntries: payloadpkg.MaxApplicationMetadataEntries,
+	}, nil
+}
 
 // Close flushes pending spans and releases the broker connection.
 func (c *client) Close() error {
@@ -108,22 +124,35 @@ func (c *client) dispatch(ctx context.Context, session *engine.ServeSession, inv
 		attribute.String("qunerve.method", inv.Method),
 	)
 
-	payload, err := handler(invCtx, qunerve.Invocation{
+	body, err := handler(invCtx, qunerve.Invocation{
 		Method:   inv.Method,
 		Payload:  inv.Payload,
 		Metadata: inv.Metadata,
 	})
 	tracing.End(span, err)
 
-	reply := engine.InvocationReply{Payload: payload}
+	reply := engine.InvocationReply{Payload: body}
 	if err != nil {
-		reply.Err = err.Error()
+		// Bounded for the same reason the sidecar adapter bounds it: the
+		// error travels in the reply envelope and would otherwise be the one
+		// unbounded field in it.
+		reply.Err = payloadpkg.Truncate(err.Error(), payloadpkg.MaxRuntimeMetadataBytes)
 		reply.Payload = nil
 	}
-	// Complete only fails for an unknown invocation ID, which here means the
-	// session closed underneath us — the engine has already failed the
-	// invocation back to its caller as unavailable.
-	session.Complete(inv.ID, reply) //nolint:errcheck
+	if cerr := session.Complete(inv.ID, reply); cerr != nil {
+		if !errors.Is(cerr, ports.ErrTooLarge) {
+			// The only other failure is an unknown invocation ID, which here
+			// means the session closed underneath us — the engine has already
+			// failed the invocation back to its caller as unavailable.
+			return
+		}
+		// An oversized reply must still answer the caller: replacing it with
+		// the failure is what keeps the caller from waiting out its deadline
+		// for a result the runtime will never deliver.
+		session.Complete(inv.ID, engine.InvocationReply{ //nolint:errcheck
+			Err: payloadpkg.Truncate(cerr.Error(), payloadpkg.MaxRuntimeMetadataBytes),
+		})
+	}
 }
 
 // --- Pub/Sub ---

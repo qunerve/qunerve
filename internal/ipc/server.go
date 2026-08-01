@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc"
 
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
+	"github.com/qunerve/qunerve/internal/core/payload"
 )
 
 type SidecarServer struct {
@@ -19,7 +20,14 @@ type SidecarServer struct {
 }
 
 func NewSidecarServer(socketPath string, impl runtimev1.QunerveRuntimeServer) *SidecarServer {
-	srv := grpc.NewServer()
+	// The application socket carries every payload on every routing path.
+	// Sized above any limit configuration can resolve, so an oversized
+	// message meets the runtime's own check — which names both sizes —
+	// rather than a transport limit that does not.
+	srv := grpc.NewServer(
+		grpc.MaxRecvMsgSize(payload.TransportRailBytes),
+		grpc.MaxSendMsgSize(payload.TransportRailBytes),
+	)
 	runtimev1.RegisterQunerveRuntimeServer(srv, impl)
 
 	return &SidecarServer{

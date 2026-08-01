@@ -11,6 +11,7 @@ import (
 	"github.com/nats-io/nats-server/v2/conf"
 
 	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/project"
 )
 
@@ -24,11 +25,24 @@ import (
 var forbiddenConfigKeys = map[string]bool{
 	"tls": true, "operator": true, "system_account": true,
 	"resolver": true, "resolver_preload": true, "authorization": true, "accounts": true,
+	// max_payload is generated from the deployment's max_payload_bytes.
+	// The runtime resolves its own limit against what the broker
+	// advertises, so a value declared here would put the runtime's stated
+	// limit and the broker's enforced one out of agreement.
+	"max_payload": true,
 }
 
-// ErrForbiddenConfigKey reports that broker/broker.conf declares a key
-// only the project's security mode may set.
-var ErrForbiddenConfigKey = errors.New("broker.conf declares a security-mode-owned key")
+// generatedFrom names the deployment setting a forbidden key is generated
+// from, for keys the runtime owns for reasons other than security. Reporting
+// only that a key is forbidden leaves an operator with a value to remove and
+// nowhere to put it.
+var generatedFrom = map[string]string{
+	"max_payload": "broker.max_payload_bytes",
+}
+
+// ErrForbiddenConfigKey reports that broker/broker.conf declares a key the
+// project's security mode or the runtime itself owns.
+var ErrForbiddenConfigKey = errors.New("broker.conf declares a runtime-owned key")
 
 // checkNoForbiddenKeys parses confPath with the real NATS server
 // configuration parser and inspects only its top-level, case-normalized
@@ -51,10 +65,16 @@ func checkNoForbiddenKeys(confPath string) error {
 		return fmt.Errorf("%s: %w", confPath, err)
 	}
 	for key := range parsed {
-		if forbiddenConfigKeys[strings.ToLower(key)] {
-			return fmt.Errorf("%w: %s declares %q, which the project's security mode owns",
-				ErrForbiddenConfigKey, confPath, key)
+		k := strings.ToLower(key)
+		if !forbiddenConfigKeys[k] {
+			continue
 		}
+		if replacement, ok := generatedFrom[k]; ok {
+			return fmt.Errorf("%w: %s declares %q, which the runtime generates from %s",
+				ErrForbiddenConfigKey, confPath, key, replacement)
+		}
+		return fmt.Errorf("%w: %s declares %q, which the project's security mode owns",
+			ErrForbiddenConfigKey, confPath, key)
 	}
 	return nil
 }
@@ -67,8 +87,13 @@ func checkNoForbiddenKeys(confPath string) error {
 // auth: required — by the tls, operator, system_account, and resolver
 // stanzas rendered from the resolved deployment's verified broker posture
 // and the normative layout (ca_file/verify only when the policy requires
-// client authentication). Under auth: none, only the include; the
-// project has no security material to render.
+// client authentication). Under auth: none, the include and max_payload
+// alone; the project has no security material to render.
+//
+// max_payload is emitted under both modes. It is not security material:
+// the runtime resolves its own payload limit against what the connected
+// broker advertises, so a broker left on its built-in default would cap
+// every deployment regardless of security posture.
 //
 // It renders exclusively from resolved.BrokerRenderSnapshot(), never from
 // Resolved's own exported fields: those are ordinary mutable Go struct
@@ -106,13 +131,24 @@ func RenderEffectiveConfig(resolved *project.Resolved) ([]byte, error) {
 
 	includeLine := fmt.Sprintf("include %s\n", quoteConfString(relConfPath))
 
+	// max_payload is emitted under both auth modes, unlike the security
+	// stanzas below: the runtime resolves its own payload limit against
+	// what the broker advertises, so a broker left on its built-in default
+	// would silently cap every deployment regardless of security posture.
+	// The allowance is what the runtime sends beside the payload, so the
+	// broker accepts exactly the messages the runtime will emit.
+	limits := fmt.Sprintf("max_payload: %d\n",
+		snap.MaxPayloadBytes+payload.EnvelopeAllowance)
+
 	if snap.Insecure {
-		return []byte(includeLine), nil
+		return []byte(includeLine + "\n" + limits), nil
 	}
 
 	dep := layout.NewBundle(snap.Root)
 
 	var fragment bytes.Buffer
+	fragment.WriteString(limits)
+	fragment.WriteString("\n")
 	fragment.WriteString("tls {\n")
 	fmt.Fprintf(&fragment, "  cert_file: %s\n", quoteConfString(dep.BrokerKeypair().Cert()))
 	fmt.Fprintf(&fragment, "  key_file: %s\n", quoteConfString(dep.BrokerKeypair().Key()))

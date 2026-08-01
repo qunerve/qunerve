@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/qunerve/qunerve/internal/auth/badge"
+	"github.com/qunerve/qunerve/internal/core/payload"
 )
 
 // RuntimeConfig combines the file schema's deployment-wide and per-sidecar
@@ -22,8 +23,12 @@ type RuntimeConfig struct {
 	BrokerType          string
 	BrokerURL           string
 	ConnectionTimeoutMs int
-	Tracing             TracingDeclaration
-	Peering             ResolvedPeering
+	// MaxPayloadBytes is the configured limit on application payloads. The
+	// runtime resolves the enforced limit from this and the connected
+	// broker's own maximum, taking the smaller.
+	MaxPayloadBytes int
+	Tracing         TracingDeclaration
+	Peering         ResolvedPeering
 
 	// NATSCredentials is this runtime's NATS .creds content (JWT + NKey
 	// seed), taken from the sidecar's own badge. Nil under auth: none.
@@ -89,6 +94,19 @@ func BuildRuntimeConfig(resolved *Resolved, sidecar SidecarConfig, now time.Time
 	if err := sidecar.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrRuntimeConfig, err)
 	}
+	// The payload limit is deployment-wide but the peering bound is
+	// per-sidecar, so this is the first point both are known: a sidecar
+	// whose peering bound cannot carry the deployment's payloads is
+	// refused by name here rather than resolving to a silently smaller
+	// limit inside compose.NewRuntime.
+	if sidecar.Peering.Enabled && sidecar.Peering.MaxMessageBytes != 0 {
+		if err := payload.ValidateConfigured(
+			int64(resolved.Deployment.effectiveMaxPayloadBytes()),
+			int64(sidecar.Peering.MaxMessageBytes),
+		); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrRuntimeConfig, err)
+		}
+	}
 
 	rc := &RuntimeConfig{
 		NodeID:              sidecar.Node.ID,
@@ -96,6 +114,7 @@ func BuildRuntimeConfig(resolved *Resolved, sidecar SidecarConfig, now time.Time
 		BrokerType:          resolved.Deployment.effectiveBrokerType(),
 		BrokerURL:           resolved.Deployment.Broker.ClientURL,
 		ConnectionTimeoutMs: resolved.Deployment.effectiveConnectionTimeoutMs(),
+		MaxPayloadBytes:     resolved.Deployment.effectiveMaxPayloadBytes(),
 		Tracing:             resolved.Deployment.Tracing,
 		Peering: ResolvedPeering{
 			Enabled:           sidecar.Peering.Enabled,

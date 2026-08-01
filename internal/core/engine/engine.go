@@ -86,10 +86,22 @@ type engineImpl struct {
 	local    localRegistry
 	observer ports.RegistrationObserver
 	gate     AdmissionGate
+	// maxReplyBytes bounds an application's invocation result. Zero leaves
+	// results unbounded, which is the shape a caller that has resolved no
+	// payload policy gets.
+	maxReplyBytes int64
 }
 
 // Option configures optional engine collaborators.
 type Option func(*engineImpl)
+
+// WithMaxReplyBytes bounds the payload an application may return from a
+// registered service. It is set here rather than in the outer size-checking
+// decorator because a reply leaves through a ServeSession, not through
+// Invoke, and so never passes that decorator.
+func WithMaxReplyBytes(n int64) Option {
+	return func(e *engineImpl) { e.maxReplyBytes = n }
+}
 
 // WithRegistrationObserver notifies obs on every service registration and
 // deregistration in this process. The peering announcer uses it to mirror

@@ -29,6 +29,14 @@ type Subscription interface {
 	Unsubscribe() error
 }
 
+// ErrTooLarge classifies a rejection for size: a payload, its metadata, or
+// an invocation reply beyond what the runtime permits. Callers branch on it
+// to tell an oversized message — which cannot succeed on retry — from a
+// transport failure, which may. It lives here rather than beside either
+// producer because the engine and the size-checking decorator must classify
+// the same condition identically.
+var ErrTooLarge = errors.New("payload too large")
+
 // BrokerConnector defines the lifecycle and messaging interfaces of the underlying broker backend.
 type BrokerConnector interface {
 	// Connect establishes physical connections to the remote cluster.

@@ -10,6 +10,7 @@ import (
 	"github.com/qunerve/qunerve/internal/core/control"
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/core/invocationblock"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/peering"
 	"github.com/qunerve/qunerve/internal/project"
 	"github.com/qunerve/qunerve/internal/tracing"
@@ -50,7 +51,22 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 		}
 	}
 
-	rt := &Runtime{Tracing: tr, InstanceID: id.InstanceID, broker: broker}
+	// The payload policy is resolved here, once, because only a connected
+	// broker can state the maximum that actually applies: broker.url may
+	// name a broker this deployment never generated configuration for. The
+	// result is fixed for the process lifetime — it sizes transports that
+	// are constructed once, and it is published to applications as a stable
+	// figure — so a reconnect latches an incompatibility rather than
+	// re-resolving.
+	policy, err := resolvePolicy(cfg, broker.MaxPayloadBytes(), slog.Default())
+	if err != nil {
+		broker.Close()   //nolint:errcheck // unwinding a failed build
+		tr.Shutdown(ctx) //nolint:errcheck // unwinding a failed build
+		return nil, err
+	}
+	broker.WatchCompatibility(policy.MaxMessageBytes())
+
+	rt := &Runtime{Tracing: tr, InstanceID: id.InstanceID, broker: broker, policy: policy}
 
 	// The control store is opened and the reconciler started before the
 	// engine is built, so the resulting admission gate can be installed at
@@ -85,7 +101,12 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 	}
 	gate := &controlGateAdapter{reconciler: reconciler, policy: guard, log: slog.Default()}
 
-	engineOpts := []engine.Option{engine.WithAdmissionGate(gate)}
+	engineOpts := []engine.Option{
+		engine.WithAdmissionGate(gate),
+		// A reply leaves through a ServeSession rather than through Invoke,
+		// so the outer size decorator never sees it; the engine bounds it.
+		engine.WithMaxReplyBytes(policy.MaxPayloadBytes),
+	}
 
 	// Direct peering is composed here so the daemon and the embedded
 	// client inherit it identically. The engine observer mirrors
@@ -94,6 +115,7 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 	if !cfg.Peering.Enabled {
 		rt.Engine = engine.NewEngine(broker, broker.StateStore(), engineOpts...)
 		rt.Engine = control.WrapEngine(rt.Engine, gate)
+		rt.Engine = payload.WrapEngine(rt.Engine, policy, broker)
 		return rt, nil
 	}
 
@@ -135,5 +157,43 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 	rt.peering = p
 	rt.Engine = peering.WrapEngine(core, p.Router())
 	rt.Engine = control.WrapEngine(rt.Engine, gate)
+	// Outermost, outside peering's router decorator: peer routing answers
+	// Invoke before delegating inward, so a size check layered any further
+	// in is skipped whenever a direct route exists.
+	rt.Engine = payload.WrapEngine(rt.Engine, policy, broker)
 	return rt, nil
+}
+
+// resolvePolicy reconciles the configured payload limit with the limits the
+// transports impose. An unset configured limit or peering bound takes its
+// default, so a RuntimeConfig assembled in code resolves the same policy as
+// one loaded from a validated file.
+func resolvePolicy(cfg *project.RuntimeConfig, brokerMax int64, log *slog.Logger) (payload.Policy, error) {
+	configured := int64(cfg.MaxPayloadBytes)
+	if configured == 0 {
+		configured = payload.DefaultConfiguredPayloadBytes
+	}
+	var peeringMax int64
+	if cfg.Peering.Enabled {
+		peeringMax = int64(cfg.Peering.MaxMessageBytes)
+		if peeringMax == 0 {
+			peeringMax = int64(peering.DefaultLimits().MaxMessageBytes)
+		}
+	}
+	policy, err := payload.Resolve(configured, brokerMax, peeringMax)
+	if err != nil {
+		return payload.Policy{}, fmt.Errorf("payload limit resolution failed: %w", err)
+	}
+	if policy.MaxPayloadBytes < configured {
+		// An external broker is entitled to be stricter than this
+		// deployment's configuration, and the runtime honors it — but
+		// silently enforcing a limit no configuration file mentions is how
+		// an operator ends up debugging a size failure against the wrong
+		// number.
+		log.Warn("payload limit lowered by the connected broker",
+			"configured", configured,
+			"enforced", policy.MaxPayloadBytes,
+			"broker_maximum", brokerMax)
+	}
+	return policy, nil
 }

@@ -27,18 +27,23 @@ vet:
 fmt-check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && echo 'gofmt: files above are not formatted' && exit 1)
 
-# Runtime-independence constraint: the core engine must not import gRPC,
-# generated protocol packages, or Unix-socket/listener concerns.
+# Runtime-independence constraint: no core package may import gRPC,
+# generated protocol packages, or Unix-socket/listener concerns. The whole
+# of internal/core is checked, not one package inside it, so a core package
+# added later inherits the constraint instead of escaping it.
 #
 # `go list` errors are fatal rather than suppressed: a check whose target
 # cannot be resolved reports an empty dependency set and passes vacuously,
 # which is worse than no check at all.
 engine-import-check:
-	@deps=$$(go list -deps ./internal/core/engine) || { echo 'engine-import-check FAILED — cannot resolve ./internal/core/engine'; exit 1; }; \
-	bad=$$(echo "$$deps" | grep -E 'google.golang.org/grpc|github.com/qunerve/qunerve/api/|github.com/qunerve/qunerve/internal/ipc' || true); \
-	if [ -n "$$bad" ]; then \
-		echo "engine-import-check FAILED — internal/core/engine depends on:"; echo "$$bad"; exit 1; \
-	fi; \
+	@pkgs=$$(go list ./internal/core/...) || { echo 'engine-import-check FAILED — cannot resolve ./internal/core/...'; exit 1; }; \
+	for pkg in $$pkgs; do \
+		deps=$$(go list -deps $$pkg) || { echo "engine-import-check FAILED — cannot resolve $$pkg"; exit 1; }; \
+		bad=$$(echo "$$deps" | grep -E 'google.golang.org/grpc|github.com/qunerve/qunerve/api/|github.com/qunerve/qunerve/internal/ipc' || true); \
+		if [ -n "$$bad" ]; then \
+			echo "engine-import-check FAILED — $$pkg depends on:"; echo "$$bad"; exit 1; \
+		fi; \
+	done; \
 	echo "engine-import-check OK"
 
 lifecycle-import-check:

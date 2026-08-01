@@ -141,6 +141,11 @@ type BrokerRenderSnapshot struct {
 	// for instance) reads it from here rather than Resolved.Deployment,
 	// which a caller can reassign after Load returns.
 	ClientURL string
+	// MaxPayloadBytes is the deployment's configured payload limit. The
+	// generated broker configuration sets max_payload from it plus the
+	// runtime's envelope allowance, so the broker accepts exactly the
+	// messages the runtime will emit and no more.
+	MaxPayloadBytes int
 }
 
 // BrokerRenderSnapshot returns the sealed snapshot Load captured. It is a
@@ -188,7 +193,11 @@ func Load(dir string, scope Scope, now time.Time) (*Resolved, error) {
 		}
 		return &Resolved{
 			ProjectDir: dir, Deployment: depCfg, Insecure: true,
-			brokerRender: BrokerRenderSnapshot{ProjectDir: dir, StateRoot: stateRoot, Insecure: true, ClientURL: depCfg.Broker.ClientURL},
+			brokerRender: BrokerRenderSnapshot{
+				ProjectDir: dir, StateRoot: stateRoot, Insecure: true,
+				ClientURL:       depCfg.Broker.ClientURL,
+				MaxPayloadBytes: depCfg.effectiveMaxPayloadBytes(),
+			},
 		}, nil
 	}
 
@@ -284,6 +293,7 @@ func resolveWithBindingAtStateRoot(dir, stateRoot string, depCfg DeploymentConfi
 			DeploymentAccount:  posture.DeploymentAccount,
 			ClientAuthRequired: posture.ClientAuthRequired,
 			ClientURL:          depCfg.Broker.ClientURL,
+			MaxPayloadBytes:    depCfg.effectiveMaxPayloadBytes(),
 		},
 	}
 

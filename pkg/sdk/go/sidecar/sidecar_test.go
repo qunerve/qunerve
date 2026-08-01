@@ -10,6 +10,7 @@ import (
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
 	"github.com/qunerve/qunerve/internal/core/engine"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/ipc"
 	qunerve "github.com/qunerve/qunerve/pkg/sdk/go"
 	"github.com/qunerve/qunerve/test/clienttest"
@@ -18,6 +19,13 @@ import (
 
 // startSidecar assembles a full sidecar and returns an SDK Client connected
 // to it — the exact setup an application uses in sidecar mode.
+// runtimeStatus is the harness's stand-in for compose.Runtime as the
+// adapter's status source.
+type runtimeStatus struct{ policy payload.Policy }
+
+func (r runtimeStatus) BrokerConnected() bool         { return true }
+func (r runtimeStatus) PayloadLimits() payload.Policy { return r.policy }
+
 func startSidecar(t *testing.T, natsURL string) qunerve.Client {
 	t.Helper()
 
@@ -36,7 +44,19 @@ func startSidecar(t *testing.T, natsURL string) qunerve.Client {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	socketPath := filepath.Join(dir, "q.sock")
 
-	srv := ipc.NewSidecarServer(socketPath, grpcadapter.NewGrpcAdapter(engine.NewEngine(driver, driver.StateStore()), nil, nil, ""))
+	// Assembled the way compose assembles a real sidecar: the payload
+	// policy resolved from the connected broker, and the size decorator
+	// outermost. A harness that skipped either would exercise a runtime no
+	// deployment runs.
+	policy, err := payload.Resolve(payload.DefaultConfiguredPayloadBytes, driver.MaxPayloadBytes(), 0)
+	if err != nil {
+		t.Fatalf("resolve payload policy: %v", err)
+	}
+	driver.WatchCompatibility(policy.MaxMessageBytes())
+	core := engine.NewEngine(driver, driver.StateStore(), engine.WithMaxReplyBytes(policy.MaxPayloadBytes))
+	sized := payload.WrapEngine(core, policy, driver)
+
+	srv := ipc.NewSidecarServer(socketPath, grpcadapter.NewGrpcAdapter(sized, nil, runtimeStatus{policy}, ""))
 	go srv.Start() //nolint:errcheck // Stop drains it in cleanup
 	t.Cleanup(srv.Stop)
 

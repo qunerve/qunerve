@@ -2,6 +2,7 @@ package broker
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/nats-io/nats-server/v2/conf"
 
 	"github.com/qunerve/qunerve/internal/auth/workspace"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/project"
 )
 
@@ -102,6 +104,34 @@ func TestRenderEffectiveConfigUnderSecurityNoneIsIncludeOnly(t *testing.T) {
 			t.Errorf("auth: none rendered %q, want none", forbidden)
 		}
 	}
+	// max_payload is not security material: the runtime resolves its own
+	// limit against what the broker advertises, so a broker left on its
+	// built-in default would cap every deployment under either auth mode.
+	if !strings.Contains(s, "max_payload:") {
+		t.Errorf("auth: none omitted max_payload: %s", s)
+	}
+}
+
+// The generated max_payload must clear the deployment's payload limit by
+// the runtime's envelope allowance: the broker has to accept the whole
+// message, not just its payload.
+func TestRenderEffectiveConfigSetsMaxPayloadFromTheDeploymentLimit(t *testing.T) {
+	f := newProjectFixture(t, workspace.DefaultPolicy())
+	writeBrokerConf(t, f.dir, "host: 127.0.0.1\nport: 4222\n")
+
+	r, err := project.Load(f.dir, project.BrokerScope(), time.Now())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	body, err := RenderEffectiveConfig(r)
+	if err != nil {
+		t.Fatalf("RenderEffectiveConfig: %v", err)
+	}
+	want := fmt.Sprintf("max_payload: %d",
+		payload.DefaultConfiguredPayloadBytes+payload.EnvelopeAllowance)
+	if !strings.Contains(string(body), want) {
+		t.Errorf("rendered config lacks %q:\n%s", want, body)
+	}
 }
 
 func TestRenderEffectiveConfigWithoutClientAuthOmitsCAAndVerify(t *testing.T) {
@@ -162,6 +192,7 @@ func TestRenderEffectiveConfigRejectsForbiddenKeys(t *testing.T) {
 		{"resolver_preload", "host: 127.0.0.1\nresolver_preload {\n}\n"},
 		{"authorization", "host: 127.0.0.1\nauthorization {\n}\n"},
 		{"accounts", "host: 127.0.0.1\naccounts {\n}\n"},
+		{"max_payload", "host: 127.0.0.1\nmax_payload: 1048576\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newProjectFixture(t, workspace.DefaultPolicy())

@@ -88,6 +88,11 @@ type ServeSession struct {
 	gate        AdmissionGate // copied from engineImpl at Register time:
 	// deliver has no reference back to the engineImpl that constructed it.
 
+	// maxReply bounds an application's result payload; zero leaves it
+	// unbounded. Copied from the engine at Register time for the same
+	// reason gate is: the session holds no reference back to its engine.
+	maxReply int64
+
 	mu      sync.Mutex
 	pending map[string]chan InvocationReply
 	closed  bool
@@ -106,6 +111,7 @@ func (e *engineImpl) Register(ctx context.Context, serviceName string) (*ServeSe
 		invocations: make(chan Invocation),
 		pending:     make(map[string]chan InvocationReply),
 		gate:        e.gate,
+		maxReply:    e.maxReplyBytes,
 	}
 
 	sub, err := e.broker.Respond(ctx, serviceName, serviceName, s.dispatch)
@@ -133,7 +139,16 @@ func (e *engineImpl) Register(ctx context.Context, serviceName string) (*ServeSe
 func (s *ServeSession) Invocations() <-chan Invocation { return s.invocations }
 
 // Complete delivers the application's result for the given invocation ID.
+//
+// An oversized reply is refused here rather than at the caller: the reply
+// crosses the same transports as the request, and reporting the failure to
+// the application that produced it names a size that application can act
+// on.
 func (s *ServeSession) Complete(id string, reply InvocationReply) error {
+	if s.maxReply > 0 && int64(len(reply.Payload)) > s.maxReply {
+		return fmt.Errorf("%w: reply is %d bytes, limit is %d",
+			ports.ErrTooLarge, len(reply.Payload), s.maxReply)
+	}
 	s.mu.Lock()
 	ch, ok := s.pending[id]
 	delete(s.pending, id)

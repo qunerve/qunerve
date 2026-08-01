@@ -8,6 +8,7 @@ import (
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
 	"github.com/qunerve/qunerve/internal/core/control"
 	"github.com/qunerve/qunerve/internal/core/engine"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/peering"
 	"github.com/qunerve/qunerve/internal/tracing"
 )
@@ -32,7 +33,14 @@ type Runtime struct {
 	broker     *natsadapter.NatsAdapter
 	peering    *peering.Peering
 	reconciler *control.Reconciler
+	policy     payload.Policy
 }
+
+// PayloadLimits reports the limits this runtime enforces on what an
+// application may send. They are resolved once, when the broker connection
+// is established, and do not change for the process lifetime — a caller may
+// read them once and cache the result.
+func (r *Runtime) PayloadLimits() payload.Policy { return r.policy }
 
 // unwind releases a partially constructed runtime.
 func (r *Runtime) unwind() {

@@ -23,6 +23,7 @@ func (c *Config) Resolve() (*project.RuntimeConfig, error) {
 		BrokerType:          c.Broker.Type,
 		BrokerURL:           c.Broker.URL,
 		ConnectionTimeoutMs: c.Broker.ConnectionTimeoutMs,
+		MaxPayloadBytes:     c.Broker.MaxPayloadBytes,
 		Tracing: project.TracingDeclaration{
 			Enabled:      c.Tracing.Enabled,
 			OTLPEndpoint: c.Tracing.OTLPEndpoint,

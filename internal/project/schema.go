@@ -9,6 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/qunerve/qunerve/internal/auth/layout"
+	"github.com/qunerve/qunerve/internal/core/payload"
 )
 
 // schemaVersion is the only version any file this package reads may
@@ -57,6 +58,20 @@ type BrokerDeclaration struct {
 	// ConnectionTimeoutMs bounds the initial connection. Empty defaults to
 	// 5000.
 	ConnectionTimeoutMs int `yaml:"connection_timeout_ms"`
+	// MaxPayloadBytes is the largest payload an application may send. It is
+	// deployment-wide because the broker's own max_payload is generated
+	// from it: a per-sidecar figure could not be reconciled with one broker
+	// setting. Empty defaults to 4 MiB.
+	MaxPayloadBytes int `yaml:"max_payload_bytes"`
+}
+
+// effectiveMaxPayloadBytes reports the configured payload limit, or the
+// default when unset.
+func (c *DeploymentConfig) effectiveMaxPayloadBytes() int {
+	if c.Broker.MaxPayloadBytes == 0 {
+		return payload.DefaultConfiguredPayloadBytes
+	}
+	return c.Broker.MaxPayloadBytes
 }
 
 // TracingDeclaration is qunerve.yaml's tracing: block, unchanged in shape
@@ -90,6 +105,9 @@ func (c *DeploymentConfig) validate() error {
 	}
 	if c.Broker.ConnectionTimeoutMs < 0 {
 		errs = append(errs, errors.New("broker.connection_timeout_ms must not be negative"))
+	}
+	if err := payload.ValidateConfigured(int64(c.effectiveMaxPayloadBytes()), 0); err != nil {
+		errs = append(errs, fmt.Errorf("broker.%w", err))
 	}
 	if c.Tracing.Enabled && c.Tracing.OTLPEndpoint == "" {
 		errs = append(errs, errors.New("tracing.otlp_endpoint is required when tracing.enabled is true"))

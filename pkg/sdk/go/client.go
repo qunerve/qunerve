@@ -17,7 +17,25 @@ var (
 	ErrUnavailable = errors.New("qunerve: service unavailable")
 	// ErrInvalidArgument: malformed topic, key, or service name.
 	ErrInvalidArgument = errors.New("qunerve: invalid argument")
+	// ErrTooLarge: a payload or its metadata exceeds the runtime's limit.
+	// Retrying cannot succeed; the message names the actual and permitted
+	// sizes, and Limits reports the bounds in advance.
+	ErrTooLarge = errors.New("qunerve: payload too large")
 )
+
+// Limits are the runtime's bounds on what an application may send. They are
+// resolved when the runtime connects to its broker and do not change while
+// it runs, so a caller may read them once and cache the result.
+type Limits struct {
+	// MaxPayloadBytes is the largest payload accepted by Invoke, Publish,
+	// SetState, and an invocation's reply, on every routing path.
+	MaxPayloadBytes int64
+	// MaxMetadataBytes and MaxMetadataEntries bound the metadata an
+	// application supplies. Metadata the runtime adds, including trace
+	// context, is budgeted separately and does not count against these.
+	MaxMetadataBytes   int64
+	MaxMetadataEntries int64
+}
 
 // HandlerError carries the remote handler's failure message from an Invoke.
 type HandlerError struct {
@@ -84,6 +102,11 @@ type Client interface {
 
 	// DeleteState removes key; deleting a missing key succeeds.
 	DeleteState(ctx context.Context, key string) error
+
+	// Limits reports the runtime's bounds on what this client may send.
+	// The values are fixed for the runtime's lifetime, so a caller may read
+	// them once and reuse the result.
+	Limits(ctx context.Context) (Limits, error)
 
 	// Close releases the connection to the runtime.
 	Close() error

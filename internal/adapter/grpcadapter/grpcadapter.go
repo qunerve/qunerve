@@ -14,6 +14,7 @@ import (
 
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
 	"github.com/qunerve/qunerve/internal/core/engine"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/ports"
 	"github.com/qunerve/qunerve/internal/tracing"
 )
@@ -22,14 +23,18 @@ import (
 // so a missing responder reply cannot block a broker goroutine forever.
 const defaultInvokeTimeout = 30 * time.Second
 
-// StatusSource reports this runtime's own broker-connectivity health — the
-// signal behind the read-only Status RPC. It is kept separate from
-// engine.Engine on purpose: broker connectivity is an operational health
-// signal, not business behavior, and the engine must stay broker-agnostic.
-// Optional; a nil source reports healthy, since a runtime with no status
-// source has no known way to be unhealthy.
+// StatusSource reports facts about the assembled runtime that the read-only
+// Status RPC answers with: its broker-connectivity health, and the payload
+// limits it resolved when it connected. Both are properties of the
+// composition rather than of business behavior, which is why they are kept
+// off engine.Engine — the engine stays broker-agnostic.
+//
+// Optional; a nil source reports healthy and omits limits, since a runtime
+// with no status source has no known way to be unhealthy and no resolved
+// policy to report.
 type StatusSource interface {
 	BrokerConnected() bool
+	PayloadLimits() payload.Policy
 }
 
 // GrpcAdapter implements runtimev1.QunerveRuntimeServer by delegating to the engine.
@@ -70,12 +75,12 @@ func (a *GrpcAdapter) Invoke(ctx context.Context, req *runtimev1.InvokeRequest) 
 	)
 	meta := a.trace.InjectMap(ctx, req.Metadata)
 
-	payload, replyMeta, err := a.engine.Invoke(ctx, req.ServiceName, req.Method, req.Payload, meta)
+	body, replyMeta, err := a.engine.Invoke(ctx, req.ServiceName, req.Method, req.Payload, meta)
 	tracing.End(span, err)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &runtimev1.InvokeResponse{Payload: payload, Metadata: replyMeta}, nil
+	return &runtimev1.InvokeResponse{Payload: body, Metadata: replyMeta}, nil
 }
 
 // Serve implements the callee side of synchronous RPC: the first
@@ -171,10 +176,16 @@ func (a *GrpcAdapter) Serve(stream runtimev1.QunerveRuntime_ServeServer) error {
 		}
 		endSpan(res.InvocationId, handlerErr)
 
+		// The error string travels back to the caller inside the reply
+		// envelope, where it competes with the payload for the broker's
+		// maximum. It is bounded here, on arrival, rather than deeper in:
+		// past this point it has already crossed this socket. Truncating
+		// beats rejecting — a reply lost because its error message was long
+		// would replace a useful failure with an unhelpful one.
 		if err := session.Complete(res.InvocationId, engine.InvocationReply{
 			Payload:  res.Payload,
 			Metadata: res.Metadata,
-			Err:      res.Error,
+			Err:      payload.Truncate(res.Error, payload.MaxRuntimeMetadataBytes),
 		}); err != nil {
 			session.Close() //nolint:errcheck
 			<-sendErr
@@ -262,10 +273,21 @@ func (a *GrpcAdapter) DeleteState(ctx context.Context, req *runtimev1.DeleteStat
 
 func (a *GrpcAdapter) Status(_ context.Context, _ *runtimev1.StatusRequest) (*runtimev1.StatusResponse, error) {
 	connected := true
+	var limits *runtimev1.PayloadLimits
 	if a.status != nil {
 		connected = a.status.BrokerConnected()
+		p := a.status.PayloadLimits()
+		limits = &runtimev1.PayloadLimits{
+			MaxPayloadBytes:    p.MaxPayloadBytes,
+			MaxMetadataBytes:   payload.MaxApplicationMetadataBytes,
+			MaxMetadataEntries: payload.MaxApplicationMetadataEntries,
+		}
 	}
-	return &runtimev1.StatusResponse{BrokerConnected: connected, InstanceId: a.instanceID}, nil
+	return &runtimev1.StatusResponse{
+		BrokerConnected: connected,
+		InstanceId:      a.instanceID,
+		PayloadLimits:   limits,
+	}, nil
 }
 
 // toStatus maps the engine's transport-neutral failure taxonomy to
@@ -279,6 +301,10 @@ func toStatus(err error) error {
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, engine.ErrInvalidArgument):
 		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, ports.ErrTooLarge):
+		return status.Error(codes.ResourceExhausted, err.Error())
+	case errors.Is(err, payload.ErrBrokerIncompatible):
+		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ports.ErrNoResponder):
 		return status.Error(codes.Unavailable, err.Error())
 	case errors.Is(err, ports.ErrBrokerUnavailable):

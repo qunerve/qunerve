@@ -7,6 +7,8 @@ import (
 	"os"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/qunerve/qunerve/internal/core/payload"
 )
 
 const defaultConnectionTimeoutMs = 5000
@@ -30,6 +32,12 @@ type Broker struct {
 	ConnectionTimeoutMs int       `yaml:"connection_timeout_ms"`
 	CredentialsFile     string    `yaml:"credentials_file"`
 	TLS                 BrokerTLS `yaml:"tls"`
+	// MaxPayloadBytes is the largest payload an application may send. It is
+	// the one setting that expresses the limit: the broker's own
+	// max_payload is generated from it, and the peering message bound is
+	// validated against it, so an operator raising the limit changes this
+	// number alone. Zero means the default.
+	MaxPayloadBytes int `yaml:"max_payload_bytes"`
 }
 
 // BrokerTLS configures the runtime's transport security to NATS.
@@ -99,7 +107,10 @@ func Load(path string) (*Config, error) {
 	defer f.Close()
 
 	cfg := &Config{
-		Broker: Broker{ConnectionTimeoutMs: defaultConnectionTimeoutMs},
+		Broker: Broker{
+			ConnectionTimeoutMs: defaultConnectionTimeoutMs,
+			MaxPayloadBytes:     payload.DefaultConfiguredPayloadBytes,
+		},
 	}
 	dec := yaml.NewDecoder(f)
 	dec.KnownFields(true)
@@ -169,6 +180,16 @@ func (c *Config) Validate() error {
 	}
 	if c.Peering.DrainDeadlineMs < 0 {
 		errs = append(errs, errors.New("peering.drain_deadline_ms must not be negative"))
+	}
+	// The peering bound participates only when peering is enabled, and only
+	// when it is set: an unset bound takes the listener's own default,
+	// which already clears any permitted payload limit.
+	peeringMax := 0
+	if c.Peering.Enabled {
+		peeringMax = c.Peering.MaxMessageBytes
+	}
+	if err := payload.ValidateConfigured(int64(c.Broker.MaxPayloadBytes), int64(peeringMax)); err != nil {
+		errs = append(errs, fmt.Errorf("broker.%w", err))
 	}
 	tlsSet := c.Peering.TLS.CAFile != "" || c.Peering.TLS.CertFile != "" || c.Peering.TLS.KeyFile != ""
 	if tlsSet {

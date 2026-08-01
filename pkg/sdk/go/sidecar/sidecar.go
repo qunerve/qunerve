@@ -13,6 +13,7 @@ import (
 
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
 	"github.com/qunerve/qunerve/internal/config"
+	"github.com/qunerve/qunerve/internal/core/payload"
 	qunerve "github.com/qunerve/qunerve/pkg/sdk/go"
 )
 
@@ -37,6 +38,13 @@ func NewClient(socketPath string, opts Options) (qunerve.Client, error) {
 	}
 	conn, err := grpc.NewClient("unix://"+socketPath,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		// Sized above any limit the runtime can resolve, so an oversized
+		// message is reported by the runtime — which names both sizes — and
+		// never by this connection.
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(payload.TransportRailBytes),
+			grpc.MaxCallSendMsgSize(payload.TransportRailBytes),
+		),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("qunerve: dial sidecar socket %s: %w", socketPath, err)
@@ -59,6 +67,12 @@ type grpcClient struct {
 	conn *grpc.ClientConn
 	rt   runtimev1.QunerveRuntimeClient
 	info qunerve.Info // held locally; not sent to the sidecar
+
+	// limits caches what the runtime reported. The runtime resolves its
+	// policy once at startup and holds it for its lifetime, so a value read
+	// here stays correct until this client's connection is replaced.
+	limitsMu sync.Mutex
+	limits   *qunerve.Limits
 }
 
 var _ qunerve.Client = (*grpcClient)(nil)
@@ -210,6 +224,32 @@ func (c *grpcClient) SetState(ctx context.Context, key string, value []byte, exp
 	return res.Version, nil
 }
 
+// Limits reads the runtime's bounds over Status. The runtime resolves them
+// once at startup, so the result is cached after the first successful call
+// rather than re-read per send.
+func (c *grpcClient) Limits(ctx context.Context) (qunerve.Limits, error) {
+	c.limitsMu.Lock()
+	defer c.limitsMu.Unlock()
+	if c.limits != nil {
+		return *c.limits, nil
+	}
+	res, err := c.rt.Status(ctx, &runtimev1.StatusRequest{})
+	if err != nil {
+		return qunerve.Limits{}, fromStatus(err)
+	}
+	l := res.GetPayloadLimits()
+	if l == nil {
+		return qunerve.Limits{}, errors.New("qunerve: runtime reported no payload limits")
+	}
+	lim := qunerve.Limits{
+		MaxPayloadBytes:    l.GetMaxPayloadBytes(),
+		MaxMetadataBytes:   l.GetMaxMetadataBytes(),
+		MaxMetadataEntries: l.GetMaxMetadataEntries(),
+	}
+	c.limits = &lim
+	return lim, nil
+}
+
 func (c *grpcClient) DeleteState(ctx context.Context, key string) error {
 	if _, err := c.rt.DeleteState(ctx, &runtimev1.DeleteStateRequest{Key: key}); err != nil {
 		return fromStatus(err)
@@ -232,6 +272,8 @@ func fromStatus(err error) error {
 		return fmt.Errorf("%w: %s", qunerve.ErrNotFound, st.Message())
 	case codes.Aborted:
 		return fmt.Errorf("%w: %s", qunerve.ErrConflict, st.Message())
+	case codes.ResourceExhausted:
+		return fmt.Errorf("%w: %s", qunerve.ErrTooLarge, st.Message())
 	case codes.Unavailable:
 		return fmt.Errorf("%w: %s", qunerve.ErrUnavailable, st.Message())
 	case codes.InvalidArgument:

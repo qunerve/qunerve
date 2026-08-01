@@ -149,6 +149,44 @@ func Run(t *testing.T, clientA, clientB qunerve.Client) {
 		}
 	})
 
+	// Both modes enforce the same payload policy and must report a breach
+	// with the same sentinel: an application that switches modes should not
+	// have to learn a second error taxonomy.
+	t.Run("payload limits", func(t *testing.T) {
+		for name, c := range map[string]qunerve.Client{"A": clientA, "B": clientB} {
+			limits, err := c.Limits(ctx)
+			if err != nil {
+				t.Fatalf("client %s Limits: %v", name, err)
+			}
+			if limits.MaxPayloadBytes <= 0 {
+				t.Fatalf("client %s reported max payload %d", name, limits.MaxPayloadBytes)
+			}
+			oversize := make([]byte, limits.MaxPayloadBytes+1)
+			if _, _, err := c.Invoke(ctx, "order-service", "m", oversize, nil); !errors.Is(err, qunerve.ErrTooLarge) {
+				t.Errorf("client %s oversize Invoke = %v, want ErrTooLarge", name, err)
+			}
+			if _, err := c.Publish(ctx, "orders", oversize, nil); !errors.Is(err, qunerve.ErrTooLarge) {
+				t.Errorf("client %s oversize Publish = %v, want ErrTooLarge", name, err)
+			}
+			if _, err := c.SetState(ctx, "big", oversize, 0); !errors.Is(err, qunerve.ErrTooLarge) {
+				t.Errorf("client %s oversize SetState = %v, want ErrTooLarge", name, err)
+			}
+		}
+	})
+
+	// Budget classification is by exact key, not by prefix: an application
+	// that names its metadata to look runtime-injected must still be held
+	// to the bound it was advertised.
+	t.Run("metadata budget is not evadable by key name", func(t *testing.T) {
+		md := map[string]string{}
+		for i := 0; i <= 64; i++ {
+			md[fmt.Sprintf("qunerve-mine-%d", i)] = "v"
+		}
+		if _, _, err := clientA.Invoke(ctx, "order-service", "m", nil, md); !errors.Is(err, qunerve.ErrTooLarge) {
+			t.Errorf("runtime-looking metadata keys = %v, want ErrTooLarge", err)
+		}
+	})
+
 	// Stopping Serve via context must return cleanly.
 	stopServing()
 	select {

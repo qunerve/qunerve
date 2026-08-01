@@ -191,3 +191,79 @@ func TestStreamProvisioningIsIdempotent(t *testing.T) {
 	connect(t, url)
 	connect(t, url)
 }
+
+func TestMaxPayloadBytesIsUnknownBeforeConnect(t *testing.T) {
+	// Zero means "not yet stated", which callers must not read as
+	// "unlimited": resolving a policy against it would produce a limit the
+	// broker never agreed to.
+	if got := NewNatsAdapter(Options{}).MaxPayloadBytes(); got != 0 {
+		t.Errorf("MaxPayloadBytes before Connect = %d, want 0", got)
+	}
+}
+
+func TestMaxPayloadBytesReportsTheServersAdvertisedMaximum(t *testing.T) {
+	c := connect(t, natstest.Start(t))
+	if got := c.MaxPayloadBytes(); got <= 0 {
+		t.Fatalf("MaxPayloadBytes after Connect = %d, want the server's advertised maximum", got)
+	}
+}
+
+func TestBrokerIncompatibleLatchesWhenTheServerIsTooSmall(t *testing.T) {
+	c := connect(t, natstest.Start(t))
+
+	// Unarmed: there is no resolved policy yet, so nothing can be
+	// incompatible with one.
+	if c.BrokerIncompatible() {
+		t.Fatal("reported incompatible before any policy was armed")
+	}
+
+	// Armed above what this server advertises: the runtime would emit
+	// messages the broker will not accept.
+	c.WatchCompatibility(c.MaxPayloadBytes() + 1)
+	if !c.BrokerIncompatible() {
+		t.Fatal("did not latch against a server smaller than the armed policy")
+	}
+	if c.Connected() {
+		t.Error("reported healthy while unable to carry the resolved policy")
+	}
+
+	// The latch is one-way: re-arming within the server's capability does
+	// not erase the evidence that the deployment was misconfigured.
+	c.WatchCompatibility(1024)
+	if !c.BrokerIncompatible() {
+		t.Error("latch cleared after re-arming; it must survive until restart")
+	}
+}
+
+func TestBrokerCompatibleServerStaysHealthy(t *testing.T) {
+	c := connect(t, natstest.Start(t))
+	c.WatchCompatibility(c.MaxPayloadBytes())
+	if c.BrokerIncompatible() {
+		t.Error("latched against a server that advertises exactly the armed maximum")
+	}
+	if !c.Connected() {
+		t.Error("reported unhealthy while able to carry the resolved policy")
+	}
+}
+
+// The incompatibility check must read the live connection rather than a
+// value captured when a reconnect notification happened to fire: the
+// notification is asynchronous, so a check that trusted it alone could
+// observe a state the connection has already left.
+func TestBrokerIncompatibleEvaluatesTheLiveConnection(t *testing.T) {
+	c := connect(t, natstest.Start(t))
+	advertised := c.MaxPayloadBytes()
+
+	// Arm within capability, with no reconnect at any point.
+	c.WatchCompatibility(advertised)
+	if c.BrokerIncompatible() {
+		t.Fatal("latched without a reconnect while within capability")
+	}
+
+	// Raise the armed policy past what the server can carry. No reconnect
+	// occurs, so a purely callback-driven check would never notice.
+	c.maxMessageBytes.Store(advertised + 1)
+	if !c.BrokerIncompatible() {
+		t.Error("did not notice a policy the live connection cannot carry")
+	}
+}

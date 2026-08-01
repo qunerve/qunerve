@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/natsnames"
 	"github.com/qunerve/qunerve/internal/ports"
 )
@@ -25,6 +27,12 @@ const (
 	// metaHeaderPrefix namespaces Qunerve metadata inside NATS headers so it
 	// can never collide with Nats-* transport headers.
 	metaHeaderPrefix = "Qn-Meta-"
+
+	// natsHeaderPreamble is the version line and trailing blank line that
+	// wrap a serialized NATS header block. The server counts the whole
+	// block against its maximum payload, so the wrapper is part of what a
+	// metadata map costs.
+	natsHeaderPreamble = "NATS/1.0\r\n" + "\r\n"
 )
 
 // Options configures the NATS connection's transport security. Every
@@ -62,9 +70,24 @@ type NatsAdapter struct {
 	nc *nats.Conn
 	js jetstream.JetStream
 	kv jetstream.KeyValue
+
+	// maxMessageBytes is the largest message the runtime will emit, armed
+	// by WatchCompatibility once the payload policy is resolved. Zero means
+	// unarmed, which disables the latch: the policy is not known yet, so
+	// there is nothing a reconnect could be incompatible with.
+	//
+	// Both fields are read by the reconnect handler on a NATS-owned
+	// goroutine while the engine reads incompatible on request goroutines,
+	// so both are atomic rather than guarded by the adapter's ordinary
+	// single-threaded startup assumptions.
+	maxMessageBytes atomic.Int64
+	incompatible    atomic.Bool
 }
 
-var _ ports.BrokerConnector = (*NatsAdapter)(nil)
+var (
+	_ ports.BrokerConnector = (*NatsAdapter)(nil)
+	_ payload.Transport     = (*NatsAdapter)(nil)
+)
 
 func NewNatsAdapter(opts Options) *NatsAdapter {
 	return &NatsAdapter{opts: opts}
@@ -192,8 +215,94 @@ func (n *NatsAdapter) ProvisionEventStream(ctx context.Context, opts ProvisionOp
 // healthy. This is an operational health signal — for the CLI's Status
 // RPC — not a business-behavior concern — it must not be added to the
 // engine's own interface, which stays broker-agnostic.
+//
+// A connection that has reconnected to a broker too small for the resolved
+// payload policy is reported unhealthy: it can carry protocol traffic but
+// not the runtime's own messages, which is not a state to report as
+// healthy merely because the socket is up.
 func (n *NatsAdapter) Connected() bool {
-	return n.nc != nil && n.nc.IsConnected()
+	return n.nc != nil && n.nc.IsConnected() && !n.BrokerIncompatible()
+}
+
+// MaxPayloadBytes reports the server's advertised maximum payload, received
+// during connect. It reports 0 before Connect, which callers treat as
+// "unknown" rather than "unlimited".
+func (n *NatsAdapter) MaxPayloadBytes() int64 {
+	if n.nc == nil {
+		return 0
+	}
+	return n.nc.MaxPayload()
+}
+
+// MetadataOverhead reports what md costs inside a NATS message. The server
+// counts serialized headers against its maximum payload alongside the data,
+// and every metadata entry becomes one prefixed header, so the cost is
+// per-entry framing plus the key and value — not the sum of their lengths.
+func (n *NatsAdapter) MetadataOverhead(md map[string]string) int64 {
+	if len(md) == 0 {
+		return 0
+	}
+	// A header line is "Key: value\r\n"; the prefix is part of the key.
+	const perEntryFraming = len(": ") + len("\r\n")
+	total := int64(len(natsHeaderPreamble))
+	for k, v := range md {
+		total += int64(len(metaHeaderPrefix) + len(k) + len(v) + perEntryFraming)
+	}
+	return total
+}
+
+// BrokerIncompatible reports whether this connection has reached a broker
+// that cannot carry the resolved payload policy.
+//
+// The server currently connected is evaluated on every call, not only when
+// a reconnect fires. Reconnect notification is asynchronous: the callback is
+// queued and runs later, and it observes whichever server the connection has
+// by then, so relying on it alone would let a reconnect that lands on a
+// too-small broker go unrecorded if another reconnect overtook the callback.
+// Reading the live value costs a read lock on the connection, which is
+// cheaper than being wrong about whether a message can be sent.
+func (n *NatsAdapter) BrokerIncompatible() bool {
+	n.checkCompatibility()
+	return n.incompatible.Load()
+}
+
+// WatchCompatibility arms the incompatibility check against maxMessageBytes,
+// the largest message the runtime will emit under its resolved policy.
+//
+// The reconnect handler is registered as well as evaluating on demand, so a
+// shortfall is usually recorded when it appears rather than when something
+// next looks. It is a promptness measure, not a guarantee: the callback
+// reads whichever server the connection holds by the time it runs, so a
+// broker that is reconnected away from before the callback executes can go
+// unrecorded. What is guaranteed is narrower and sufficient — every read
+// evaluates the server actually connected at that moment, so no message is
+// sent believing a limit the current broker will not honor.
+func (n *NatsAdapter) WatchCompatibility(maxMessageBytes int64) {
+	n.maxMessageBytes.Store(maxMessageBytes)
+	if n.nc != nil {
+		n.nc.SetReconnectHandler(func(*nats.Conn) { n.checkCompatibility() })
+	}
+	n.checkCompatibility()
+}
+
+// checkCompatibility latches when the connected server cannot carry the
+// largest message the runtime will emit. It never un-latches: a broker that
+// advertised too little has shown the deployment to be misconfigured, and a
+// later reconnect onto an adequate server would otherwise erase the only
+// evidence of it. Recovery is a restart, which re-resolves the policy
+// against whatever broker is then reachable.
+//
+// An unarmed check and an unknown advertised maximum are both no-ops: before
+// the policy is resolved there is nothing to be incompatible with, and a
+// connection that has not completed its handshake has not yet said.
+func (n *NatsAdapter) checkCompatibility() {
+	limit := n.maxMessageBytes.Load()
+	if limit == 0 {
+		return
+	}
+	if advertised := n.MaxPayloadBytes(); advertised > 0 && advertised < limit {
+		n.incompatible.Store(true)
+	}
 }
 
 func (n *NatsAdapter) Close() error {

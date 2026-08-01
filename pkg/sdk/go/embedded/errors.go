@@ -32,6 +32,8 @@ func mapErr(err error) error {
 		return fmt.Errorf("%w: %s", qunerve.ErrNotFound, err)
 	case errors.Is(err, ports.ErrVersionConflict):
 		return fmt.Errorf("%w: %s", qunerve.ErrConflict, err)
+	case errors.Is(err, ports.ErrTooLarge):
+		return fmt.Errorf("%w: %s", qunerve.ErrTooLarge, err)
 	default:
 		return err
 	}

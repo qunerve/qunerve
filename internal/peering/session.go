@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	peeringv1 "github.com/qunerve/qunerve/api/peering/v1"
+	"github.com/qunerve/qunerve/internal/core/payload"
 )
 
 // protocolVersion is the peering protocol major version carried in Hello;
@@ -118,6 +119,14 @@ func grpcDial(peerNodeID, addr string, identity *dialIdentity) (*grpc.ClientConn
 	return grpc.NewClient(addr,
 		grpc.WithTransportCredentials(creds),
 		grpc.WithDisableRetry(),
+		// The listener bounds inbound messages by configuration; the dialer
+		// had no bound at all and so defaulted below it, which made a reply
+		// larger than the default fail here rather than at either endpoint's
+		// stated limit.
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(payload.TransportRailBytes),
+			grpc.MaxCallSendMsgSize(payload.TransportRailBytes),
+		),
 		grpc.WithConnectParams(grpc.ConnectParams{
 			Backoff: backoff.Config{
 				BaseDelay:  backoffBase,

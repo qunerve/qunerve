@@ -22,11 +22,15 @@ const (
 )
 
 type InvokeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
-	Method        string                 `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`
-	Payload       []byte                 `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`
-	Metadata      map[string]string      `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // Tracing context, correlation IDs
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// service_name and method are each limited to 256 bytes.
+	ServiceName string `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	Method      string `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`
+	// Limited to PayloadLimits.max_payload_bytes.
+	Payload []byte `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`
+	// Tracing context, correlation IDs. Limited to
+	// PayloadLimits.max_metadata_bytes and max_metadata_entries.
+	Metadata      map[string]string `protobuf:"bytes,4,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -90,9 +94,10 @@ func (x *InvokeRequest) GetMetadata() map[string]string {
 }
 
 type InvokeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Payload       []byte                 `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
-	Metadata      map[string]string      `protobuf:"bytes,2,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Limited to PayloadLimits.max_payload_bytes.
+	Payload       []byte            `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
+	Metadata      map[string]string `protobuf:"bytes,2,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -319,12 +324,17 @@ func (x *ServeToApp) GetRequest() *InvokeRequest {
 	return nil
 }
 
+// An oversized payload is refused to the application that produced it,
+// since only that application can make it smaller.
 type InvocationResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InvocationId  string                 `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"`
-	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
-	Metadata      map[string]string      `protobuf:"bytes,3,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"` // Non-empty signals a handler failure
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	InvocationId string                 `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"`
+	// Limited to PayloadLimits.max_payload_bytes.
+	Payload  []byte            `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
+	Metadata map[string]string `protobuf:"bytes,3,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Non-empty signals a handler failure. Truncated if long: an error
+	// message is never worth failing an otherwise valid reply over.
+	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -388,10 +398,12 @@ func (x *InvocationResult) GetError() string {
 }
 
 type PublishRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Topic         string                 `protobuf:"bytes,1,opt,name=topic,proto3" json:"topic,omitempty"`
-	Payload       []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
-	Metadata      map[string]string      `protobuf:"bytes,3,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Topic string                 `protobuf:"bytes,1,opt,name=topic,proto3" json:"topic,omitempty"`
+	// Limited to PayloadLimits.max_payload_bytes.
+	Payload []byte `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
+	// Limited to PayloadLimits.max_metadata_bytes and max_metadata_entries.
+	Metadata      map[string]string `protobuf:"bytes,3,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -708,10 +720,13 @@ func (x *GetStateResponse) GetVersion() int64 {
 }
 
 type SetStateRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Key             string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Value           []byte                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
-	ExpectedVersion int64                  `protobuf:"varint,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // Enforce optimistic lock, 0 to skip
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// Limited to PayloadLimits.max_payload_bytes. A value stored under a
+	// larger earlier limit stays readable: the bound is on what may be
+	// written, not on what may be read back.
+	Value           []byte `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	ExpectedVersion int64  `protobuf:"varint,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // Enforce optimistic lock, 0 to skip
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -949,7 +964,11 @@ type StatusResponse struct {
 	// so a PID the OS has since reused for an unrelated process answers
 	// with a different (or absent) identity instead of falsely appearing
 	// to be the original instance.
-	InstanceId    string `protobuf:"bytes,2,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	InstanceId string `protobuf:"bytes,2,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// The limits this runtime enforces on what an application may send.
+	// Resolved when the runtime connects to its broker and fixed for its
+	// lifetime, so a caller may read them once and cache the result.
+	PayloadLimits *PayloadLimits `protobuf:"bytes,3,opt,name=payload_limits,json=payloadLimits,proto3" json:"payload_limits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -996,6 +1015,81 @@ func (x *StatusResponse) GetInstanceId() string {
 		return x.InstanceId
 	}
 	return ""
+}
+
+func (x *StatusResponse) GetPayloadLimits() *PayloadLimits {
+	if x != nil {
+		return x.PayloadLimits
+	}
+	return nil
+}
+
+// PayloadLimits reports the bounds an application must stay within. They
+// are identical on every routing path: a payload the runtime accepts
+// travels the broker or a direct peer connection with the same outcome.
+type PayloadLimits struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Largest payload accepted by Invoke, Publish, SetState, and an
+	// invocation's reply.
+	MaxPayloadBytes int64 `protobuf:"varint,1,opt,name=max_payload_bytes,json=maxPayloadBytes,proto3" json:"max_payload_bytes,omitempty"`
+	// Bounds on application-supplied metadata. Metadata the runtime adds,
+	// including trace context, is budgeted separately and does not count
+	// against these.
+	MaxMetadataBytes   int64 `protobuf:"varint,2,opt,name=max_metadata_bytes,json=maxMetadataBytes,proto3" json:"max_metadata_bytes,omitempty"`
+	MaxMetadataEntries int64 `protobuf:"varint,3,opt,name=max_metadata_entries,json=maxMetadataEntries,proto3" json:"max_metadata_entries,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *PayloadLimits) Reset() {
+	*x = PayloadLimits{}
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PayloadLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PayloadLimits) ProtoMessage() {}
+
+func (x *PayloadLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_api_runtime_v1_qunerve_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PayloadLimits.ProtoReflect.Descriptor instead.
+func (*PayloadLimits) Descriptor() ([]byte, []int) {
+	return file_api_runtime_v1_qunerve_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *PayloadLimits) GetMaxPayloadBytes() int64 {
+	if x != nil {
+		return x.MaxPayloadBytes
+	}
+	return 0
+}
+
+func (x *PayloadLimits) GetMaxMetadataBytes() int64 {
+	if x != nil {
+		return x.MaxMetadataBytes
+	}
+	return 0
+}
+
+func (x *PayloadLimits) GetMaxMetadataEntries() int64 {
+	if x != nil {
+		return x.MaxMetadataEntries
+	}
+	return 0
 }
 
 var File_api_runtime_v1_qunerve_proto protoreflect.FileDescriptor
@@ -1072,11 +1166,16 @@ const file_api_runtime_v1_qunerve_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\"/\n" +
 	"\x13DeleteStateResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"\x0f\n" +
-	"\rStatusRequest\"\\\n" +
+	"\rStatusRequest\"\xa6\x01\n" +
 	"\x0eStatusResponse\x12)\n" +
 	"\x10broker_connected\x18\x01 \x01(\bR\x0fbrokerConnected\x12\x1f\n" +
 	"\vinstance_id\x18\x02 \x01(\tR\n" +
-	"instanceId2\xbd\x05\n" +
+	"instanceId\x12H\n" +
+	"\x0epayload_limits\x18\x03 \x01(\v2!.qunerve.runtime.v1.PayloadLimitsR\rpayloadLimits\"\x9b\x01\n" +
+	"\rPayloadLimits\x12*\n" +
+	"\x11max_payload_bytes\x18\x01 \x01(\x03R\x0fmaxPayloadBytes\x12,\n" +
+	"\x12max_metadata_bytes\x18\x02 \x01(\x03R\x10maxMetadataBytes\x120\n" +
+	"\x14max_metadata_entries\x18\x03 \x01(\x03R\x12maxMetadataEntries2\xbd\x05\n" +
 	"\x0eQunerveRuntime\x12O\n" +
 	"\x06Invoke\x12!.qunerve.runtime.v1.InvokeRequest\x1a\".qunerve.runtime.v1.InvokeResponse\x12O\n" +
 	"\x05Serve\x12\".qunerve.runtime.v1.ServeToSidecar\x1a\x1e.qunerve.runtime.v1.ServeToApp(\x010\x01\x12R\n" +
@@ -1099,7 +1198,7 @@ func file_api_runtime_v1_qunerve_proto_rawDescGZIP() []byte {
 	return file_api_runtime_v1_qunerve_proto_rawDescData
 }
 
-var file_api_runtime_v1_qunerve_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_api_runtime_v1_qunerve_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_api_runtime_v1_qunerve_proto_goTypes = []any{
 	(*InvokeRequest)(nil),       // 0: qunerve.runtime.v1.InvokeRequest
 	(*InvokeResponse)(nil),      // 1: qunerve.runtime.v1.InvokeResponse
@@ -1119,42 +1218,44 @@ var file_api_runtime_v1_qunerve_proto_goTypes = []any{
 	(*DeleteStateResponse)(nil), // 15: qunerve.runtime.v1.DeleteStateResponse
 	(*StatusRequest)(nil),       // 16: qunerve.runtime.v1.StatusRequest
 	(*StatusResponse)(nil),      // 17: qunerve.runtime.v1.StatusResponse
-	nil,                         // 18: qunerve.runtime.v1.InvokeRequest.MetadataEntry
-	nil,                         // 19: qunerve.runtime.v1.InvokeResponse.MetadataEntry
-	nil,                         // 20: qunerve.runtime.v1.InvocationResult.MetadataEntry
-	nil,                         // 21: qunerve.runtime.v1.PublishRequest.MetadataEntry
-	nil,                         // 22: qunerve.runtime.v1.EventEnvelope.MetadataEntry
+	(*PayloadLimits)(nil),       // 18: qunerve.runtime.v1.PayloadLimits
+	nil,                         // 19: qunerve.runtime.v1.InvokeRequest.MetadataEntry
+	nil,                         // 20: qunerve.runtime.v1.InvokeResponse.MetadataEntry
+	nil,                         // 21: qunerve.runtime.v1.InvocationResult.MetadataEntry
+	nil,                         // 22: qunerve.runtime.v1.PublishRequest.MetadataEntry
+	nil,                         // 23: qunerve.runtime.v1.EventEnvelope.MetadataEntry
 }
 var file_api_runtime_v1_qunerve_proto_depIdxs = []int32{
-	18, // 0: qunerve.runtime.v1.InvokeRequest.metadata:type_name -> qunerve.runtime.v1.InvokeRequest.MetadataEntry
-	19, // 1: qunerve.runtime.v1.InvokeResponse.metadata:type_name -> qunerve.runtime.v1.InvokeResponse.MetadataEntry
+	19, // 0: qunerve.runtime.v1.InvokeRequest.metadata:type_name -> qunerve.runtime.v1.InvokeRequest.MetadataEntry
+	20, // 1: qunerve.runtime.v1.InvokeResponse.metadata:type_name -> qunerve.runtime.v1.InvokeResponse.MetadataEntry
 	3,  // 2: qunerve.runtime.v1.ServeToSidecar.registration:type_name -> qunerve.runtime.v1.Registration
 	5,  // 3: qunerve.runtime.v1.ServeToSidecar.result:type_name -> qunerve.runtime.v1.InvocationResult
 	0,  // 4: qunerve.runtime.v1.ServeToApp.request:type_name -> qunerve.runtime.v1.InvokeRequest
-	20, // 5: qunerve.runtime.v1.InvocationResult.metadata:type_name -> qunerve.runtime.v1.InvocationResult.MetadataEntry
-	21, // 6: qunerve.runtime.v1.PublishRequest.metadata:type_name -> qunerve.runtime.v1.PublishRequest.MetadataEntry
-	22, // 7: qunerve.runtime.v1.EventEnvelope.metadata:type_name -> qunerve.runtime.v1.EventEnvelope.MetadataEntry
-	0,  // 8: qunerve.runtime.v1.QunerveRuntime.Invoke:input_type -> qunerve.runtime.v1.InvokeRequest
-	2,  // 9: qunerve.runtime.v1.QunerveRuntime.Serve:input_type -> qunerve.runtime.v1.ServeToSidecar
-	6,  // 10: qunerve.runtime.v1.QunerveRuntime.Publish:input_type -> qunerve.runtime.v1.PublishRequest
-	8,  // 11: qunerve.runtime.v1.QunerveRuntime.Subscribe:input_type -> qunerve.runtime.v1.SubscribeRequest
-	10, // 12: qunerve.runtime.v1.QunerveRuntime.GetState:input_type -> qunerve.runtime.v1.GetStateRequest
-	12, // 13: qunerve.runtime.v1.QunerveRuntime.SetState:input_type -> qunerve.runtime.v1.SetStateRequest
-	14, // 14: qunerve.runtime.v1.QunerveRuntime.DeleteState:input_type -> qunerve.runtime.v1.DeleteStateRequest
-	16, // 15: qunerve.runtime.v1.QunerveRuntime.Status:input_type -> qunerve.runtime.v1.StatusRequest
-	1,  // 16: qunerve.runtime.v1.QunerveRuntime.Invoke:output_type -> qunerve.runtime.v1.InvokeResponse
-	4,  // 17: qunerve.runtime.v1.QunerveRuntime.Serve:output_type -> qunerve.runtime.v1.ServeToApp
-	7,  // 18: qunerve.runtime.v1.QunerveRuntime.Publish:output_type -> qunerve.runtime.v1.PublishResponse
-	9,  // 19: qunerve.runtime.v1.QunerveRuntime.Subscribe:output_type -> qunerve.runtime.v1.EventEnvelope
-	11, // 20: qunerve.runtime.v1.QunerveRuntime.GetState:output_type -> qunerve.runtime.v1.GetStateResponse
-	13, // 21: qunerve.runtime.v1.QunerveRuntime.SetState:output_type -> qunerve.runtime.v1.SetStateResponse
-	15, // 22: qunerve.runtime.v1.QunerveRuntime.DeleteState:output_type -> qunerve.runtime.v1.DeleteStateResponse
-	17, // 23: qunerve.runtime.v1.QunerveRuntime.Status:output_type -> qunerve.runtime.v1.StatusResponse
-	16, // [16:24] is the sub-list for method output_type
-	8,  // [8:16] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	21, // 5: qunerve.runtime.v1.InvocationResult.metadata:type_name -> qunerve.runtime.v1.InvocationResult.MetadataEntry
+	22, // 6: qunerve.runtime.v1.PublishRequest.metadata:type_name -> qunerve.runtime.v1.PublishRequest.MetadataEntry
+	23, // 7: qunerve.runtime.v1.EventEnvelope.metadata:type_name -> qunerve.runtime.v1.EventEnvelope.MetadataEntry
+	18, // 8: qunerve.runtime.v1.StatusResponse.payload_limits:type_name -> qunerve.runtime.v1.PayloadLimits
+	0,  // 9: qunerve.runtime.v1.QunerveRuntime.Invoke:input_type -> qunerve.runtime.v1.InvokeRequest
+	2,  // 10: qunerve.runtime.v1.QunerveRuntime.Serve:input_type -> qunerve.runtime.v1.ServeToSidecar
+	6,  // 11: qunerve.runtime.v1.QunerveRuntime.Publish:input_type -> qunerve.runtime.v1.PublishRequest
+	8,  // 12: qunerve.runtime.v1.QunerveRuntime.Subscribe:input_type -> qunerve.runtime.v1.SubscribeRequest
+	10, // 13: qunerve.runtime.v1.QunerveRuntime.GetState:input_type -> qunerve.runtime.v1.GetStateRequest
+	12, // 14: qunerve.runtime.v1.QunerveRuntime.SetState:input_type -> qunerve.runtime.v1.SetStateRequest
+	14, // 15: qunerve.runtime.v1.QunerveRuntime.DeleteState:input_type -> qunerve.runtime.v1.DeleteStateRequest
+	16, // 16: qunerve.runtime.v1.QunerveRuntime.Status:input_type -> qunerve.runtime.v1.StatusRequest
+	1,  // 17: qunerve.runtime.v1.QunerveRuntime.Invoke:output_type -> qunerve.runtime.v1.InvokeResponse
+	4,  // 18: qunerve.runtime.v1.QunerveRuntime.Serve:output_type -> qunerve.runtime.v1.ServeToApp
+	7,  // 19: qunerve.runtime.v1.QunerveRuntime.Publish:output_type -> qunerve.runtime.v1.PublishResponse
+	9,  // 20: qunerve.runtime.v1.QunerveRuntime.Subscribe:output_type -> qunerve.runtime.v1.EventEnvelope
+	11, // 21: qunerve.runtime.v1.QunerveRuntime.GetState:output_type -> qunerve.runtime.v1.GetStateResponse
+	13, // 22: qunerve.runtime.v1.QunerveRuntime.SetState:output_type -> qunerve.runtime.v1.SetStateResponse
+	15, // 23: qunerve.runtime.v1.QunerveRuntime.DeleteState:output_type -> qunerve.runtime.v1.DeleteStateResponse
+	17, // 24: qunerve.runtime.v1.QunerveRuntime.Status:output_type -> qunerve.runtime.v1.StatusResponse
+	17, // [17:25] is the sub-list for method output_type
+	9,  // [9:17] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_api_runtime_v1_qunerve_proto_init() }
@@ -1172,7 +1273,7 @@ func file_api_runtime_v1_qunerve_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_runtime_v1_qunerve_proto_rawDesc), len(file_api_runtime_v1_qunerve_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
