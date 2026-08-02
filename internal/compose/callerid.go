@@ -3,7 +3,7 @@ package compose
 import (
 	"fmt"
 
-	"github.com/qunerve/qunerve/internal/callerid"
+	"github.com/qunerve/qunerve/internal/core/callerid"
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/project"
 )
