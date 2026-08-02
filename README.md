@@ -268,8 +268,10 @@ operational guidance, and the current limitation set.
 
 ## Contributing and security
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing a change. Community
-participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before proposing a change, and
+[ARCHITECTURE.md](ARCHITECTURE.md) for how the module is laid out and where new
+code goes. Community participation is governed by
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 Do not report vulnerabilities through public issues. Follow
 [SECURITY.md](SECURITY.md) for private reporting.

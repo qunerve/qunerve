@@ -5,6 +5,10 @@ keeps its runtime scope and dependency graph narrow.
 
 ## Before you start
 
+Read [ARCHITECTURE.md](ARCHITECTURE.md) first. It describes how `internal/` is
+laid out, the role every package has, and the ordered rule that decides where a
+new package goes — along with the `make` targets that enforce those boundaries.
+
 Use a GitHub issue to report reproducible defects or documentation gaps.
 Discuss substantial API, configuration, architecture, dependency, or feature
 changes before investing in an implementation.
