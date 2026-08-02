@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/qunerve/qunerve/internal/cliprocess"
-	"github.com/qunerve/qunerve/internal/clitest"
+	"github.com/qunerve/qunerve/internal/infra/clitest"
 )
 
 // processAlive reports whether pid names a running process, via the same

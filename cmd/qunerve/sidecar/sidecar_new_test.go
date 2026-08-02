@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/qunerve/qunerve/internal/clitest"
+	"github.com/qunerve/qunerve/internal/infra/clitest"
 )
 
 func TestCmdSidecarNewDeclaresSidecar(t *testing.T) {

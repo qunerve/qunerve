@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/qunerve/qunerve/internal/auth/workspace"
-	"github.com/qunerve/qunerve/internal/clitest"
+	"github.com/qunerve/qunerve/internal/infra/clitest"
 )
 
 func TestCmdCtlValidateResolvesTheOperatorBadge(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/qunerve/qunerve/internal/cliprocess"
-	"github.com/qunerve/qunerve/internal/clitest"
+	"github.com/qunerve/qunerve/internal/infra/clitest"
 )
 
 func TestControlStatusStartingWithinGrace(t *testing.T) {
