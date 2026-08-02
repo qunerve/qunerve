@@ -15,8 +15,8 @@ import (
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/core/payload"
+	"github.com/qunerve/qunerve/internal/infra/tracing"
 	"github.com/qunerve/qunerve/internal/ports"
-	"github.com/qunerve/qunerve/internal/tracing"
 )
 
 // defaultInvokeTimeout bounds Invoke when the caller sets no gRPC deadline,

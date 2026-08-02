@@ -10,8 +10,8 @@ import (
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/ipc"
 	"github.com/qunerve/qunerve/internal/compose/runtime"
+	"github.com/qunerve/qunerve/internal/infra/tracing"
 	iproject "github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/tracing"
 	"github.com/qunerve/qunerve/test/natstest"
 )
 

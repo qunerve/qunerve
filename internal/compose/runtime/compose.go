@@ -11,9 +11,9 @@ import (
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/core/invocationblock"
 	"github.com/qunerve/qunerve/internal/core/payload"
+	"github.com/qunerve/qunerve/internal/infra/tracing"
 	"github.com/qunerve/qunerve/internal/peering"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/tracing"
 )
 
 // New connects the broker, initializes tracing when enabled, and

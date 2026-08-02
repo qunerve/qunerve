@@ -9,8 +9,8 @@ import (
 	"github.com/qunerve/qunerve/internal/core/control"
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/core/payload"
+	"github.com/qunerve/qunerve/internal/infra/tracing"
 	"github.com/qunerve/qunerve/internal/peering"
-	"github.com/qunerve/qunerve/internal/tracing"
 )
 
 // tracingFlushTimeout bounds the final span flush during shutdown.

@@ -14,8 +14,8 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
+	"github.com/qunerve/qunerve/internal/infra/tracing"
 	"github.com/qunerve/qunerve/internal/project"
-	"github.com/qunerve/qunerve/internal/tracing"
 	"github.com/qunerve/qunerve/test/natstest"
 )
 
