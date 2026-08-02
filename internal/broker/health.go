@@ -131,7 +131,7 @@ func NewHealthServer(socketPath string, identity Identity) *HealthServer {
 func (h *HealthServer) Listen() (net.Listener, error) {
 	dir := filepath.Dir(h.socketPath)
 	// The control socket's parent directory is not guaranteed to exist —
-	// mirrors internal/ipc.SidecarServer.Start's own reasoning for the
+	// mirrors internal/adapter/ipc.SidecarServer.Start's own reasoning for the
 	// same MkdirAll, for the same reason: nothing earlier in the child's
 	// startup path is guaranteed to have created it first. MkdirAll's own
 	// mode argument only applies when it actually creates the directory;

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
+	"github.com/qunerve/qunerve/internal/adapter/ipc"
 	"github.com/qunerve/qunerve/internal/cliprocess"
-	"github.com/qunerve/qunerve/internal/ipc"
 	iproject "github.com/qunerve/qunerve/internal/project"
 )
 

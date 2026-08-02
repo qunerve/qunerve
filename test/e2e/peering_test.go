@@ -24,9 +24,9 @@ import (
 
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
+	"github.com/qunerve/qunerve/internal/adapter/ipc"
 	"github.com/qunerve/qunerve/internal/compose"
 	"github.com/qunerve/qunerve/internal/core/payload"
-	"github.com/qunerve/qunerve/internal/ipc"
 	"github.com/qunerve/qunerve/internal/natspki"
 	"github.com/qunerve/qunerve/internal/project"
 	"github.com/qunerve/qunerve/internal/tracing"

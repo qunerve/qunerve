@@ -39,7 +39,7 @@ engine-import-check:
 	@pkgs=$$(go list ./internal/core/...) || { echo 'engine-import-check FAILED — cannot resolve ./internal/core/...'; exit 1; }; \
 	for pkg in $$pkgs; do \
 		deps=$$(go list -deps $$pkg) || { echo "engine-import-check FAILED — cannot resolve $$pkg"; exit 1; }; \
-		bad=$$(echo "$$deps" | grep -E 'google.golang.org/grpc|github.com/qunerve/qunerve/api/|github.com/qunerve/qunerve/internal/ipc' || true); \
+		bad=$$(echo "$$deps" | grep -E 'google.golang.org/grpc|github.com/qunerve/qunerve/api/|github.com/qunerve/qunerve/internal/adapter/ipc' || true); \
 		if [ -n "$$bad" ]; then \
 			echo "engine-import-check FAILED — $$pkg depends on:"; echo "$$bad"; exit 1; \
 		fi; \

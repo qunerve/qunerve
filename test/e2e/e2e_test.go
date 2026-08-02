@@ -14,9 +14,9 @@ import (
 
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
+	"github.com/qunerve/qunerve/internal/adapter/ipc"
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
 	"github.com/qunerve/qunerve/internal/core/engine"
-	"github.com/qunerve/qunerve/internal/ipc"
 	"github.com/qunerve/qunerve/test/natstest"
 )
 
