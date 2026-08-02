@@ -39,7 +39,7 @@ const (
 // field is optional; a zero-value Options connects over plain TCP
 // with no credentials — a test/local-development convenience, not a
 // production path. Production configuration always comes from validated
-// config (config.Validate) via compose.NewRuntime.
+// config (config.Validate) via runtime.New.
 type Options struct {
 	// CredentialsFile is this runtime's NATS .creds file (user JWT + NKey
 	// seed). Empty disables NATS-level authentication.

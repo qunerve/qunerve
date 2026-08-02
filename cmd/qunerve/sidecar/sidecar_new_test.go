@@ -94,4 +94,4 @@ func TestCmdSidecarStartForegroundFailsFastOnUndeclaredSidecar(t *testing.T) {
 // and confirms the IPC socket binds, mirroring how internal/compose's own
 // tests are the ones that prove RuntimeConfig produces a working
 // connection; cmd/qunerve/sidecar's job is proving correct resolution and
-// dispatch, not re-proving compose.NewRuntime's own connectivity.
+// dispatch, not re-proving runtime.New's own connectivity.

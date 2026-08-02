@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	oteltrace "go.opentelemetry.io/otel/trace"
 
-	"github.com/qunerve/qunerve/internal/compose"
+	"github.com/qunerve/qunerve/internal/compose/runtime"
 	"github.com/qunerve/qunerve/internal/core/engine"
 	payloadpkg "github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/ports"
@@ -27,7 +27,7 @@ const defaultInvokeTimeout = 30 * time.Second
 // behaviorally identical; the dual-mode suite in test/clienttest is the
 // enforcement.
 type client struct {
-	rt *compose.Runtime
+	rt *runtime.Runtime
 
 	// callerService is this application's own declared name, sent inward on
 	// every invocation for the runtime to sign into its caller assertion.

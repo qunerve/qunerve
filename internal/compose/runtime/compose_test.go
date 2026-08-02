@@ -1,4 +1,4 @@
-package compose
+package runtime
 
 import (
 	"context"
@@ -32,11 +32,11 @@ func mustLoadCAPool(t *testing.T, caFile string) *x509.CertPool {
 	return pool
 }
 
-// TestNewRuntimeSecureNATS proves the actual wiring in NewRuntime: that
+// TestNewSecureNATS proves the actual wiring in New: that
 // cfg.NATSCredentials / cfg.ServerCA / cfg.ClientCertificate are mapped
 // into natsadapter.Options correctly, not just that each piece works in
 // isolation.
-func TestNewRuntimeSecureNATS(t *testing.T) {
+func TestNewSecureNATS(t *testing.T) {
 	tlsFix := natstest.GenerateTLSFixture(t)
 	jwtFix := natstest.GenerateJWTFixture(t)
 	url, _ := natstest.StartSecure(t, natstest.SecureOptions{
@@ -49,7 +49,7 @@ func TestNewRuntimeSecureNATS(t *testing.T) {
 		Sub: jwt.Permission{Allow: jwt.StringList{">"}},
 	})
 
-	// Control-plane activation is mandatory, so NewRuntime needs a
+	// Control-plane activation is mandatory, so New needs a
 	// provisioned qunerve-control bucket even here — provisioned through
 	// the same secured connection the runtime itself will use, since this
 	// fixture has no separate bootstrap credential.
@@ -99,14 +99,14 @@ func TestNewRuntimeSecureNATS(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	rt, err := NewRuntime(ctx, cfg, tracing.Identity{NodeID: cfg.NodeID})
+	rt, err := New(ctx, cfg, tracing.Identity{NodeID: cfg.NodeID})
 	if err != nil {
-		t.Fatalf("NewRuntime: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	defer rt.Close()
 }
 
-// TestNewRuntimeControlStartupFailureDoesNotLeakReporterWorker proves a
+// TestNewControlStartupFailureDoesNotLeakReporterWorker proves a
 // failed control-plane startup still releases the reconciler's background
 // status-report worker through unwind — Start launches that worker
 // unconditionally, before its first watch attempt (so a startup failure's
@@ -116,7 +116,7 @@ func TestNewRuntimeSecureNATS(t *testing.T) {
 // an embedded caller that catches this error and keeps running — unlike
 // the daemon, which typically exits on a fatal startup error — leaks that
 // worker goroutine for the life of the process.
-func TestNewRuntimeControlStartupFailureDoesNotLeakReporterWorker(t *testing.T) {
+func TestNewControlStartupFailureDoesNotLeakReporterWorker(t *testing.T) {
 	url := natstest.Start(t)
 
 	admin := natsadapter.NewNatsAdapter(natsadapter.Options{})
@@ -160,9 +160,9 @@ func TestNewRuntimeControlStartupFailureDoesNotLeakReporterWorker(t *testing.T) 
 	// ctx.Done() on the first retry wait, not wait out a real budget.
 	runCtx, runCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer runCancel()
-	_, err = NewRuntime(runCtx, cfg, tracing.Identity{NodeID: cfg.NodeID})
+	_, err = New(runCtx, cfg, tracing.Identity{NodeID: cfg.NodeID})
 	if err == nil {
-		t.Fatal("NewRuntime() = nil error, want a failure: a malformed replay entry must never let Start succeed")
+		t.Fatal("New() = nil error, want a failure: a malformed replay entry must never let Start succeed")
 	}
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -172,7 +172,7 @@ func TestNewRuntimeControlStartupFailureDoesNotLeakReporterWorker(t *testing.T) 
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("goroutine count did not settle after a failed NewRuntime: before=%d, after=%d", before, runtime.NumGoroutine())
+			t.Fatalf("goroutine count did not settle after a failed New: before=%d, after=%d", before, runtime.NumGoroutine())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -183,10 +183,10 @@ func TestNewRuntimeControlStartupFailureDoesNotLeakReporterWorker(t *testing.T) 
 // Starting anyway would leave it refusing every inbound call while emitting
 // outbound ones no callee can attribute, so it refuses to start at all — and
 // says which of the two settings is unsatisfiable.
-func TestNewRuntimeRefusesRequiredCallerIdentityWithoutMaterial(t *testing.T) {
+func TestNewRefusesRequiredCallerIdentityWithoutMaterial(t *testing.T) {
 	url := natstest.StartWithControlPlane(t)
 
-	_, err := NewRuntime(context.Background(), &project.RuntimeConfig{
+	_, err := New(context.Background(), &project.RuntimeConfig{
 		NodeID:                "node-a",
 		BrokerType:            "nats",
 		BrokerURL:             url,
@@ -194,7 +194,7 @@ func TestNewRuntimeRefusesRequiredCallerIdentityWithoutMaterial(t *testing.T) {
 		RequireCallerIdentity: true,
 	}, tracing.Identity{NodeID: "node-a"})
 	if err == nil {
-		t.Fatal("NewRuntime started with caller identity required but no identity material")
+		t.Fatal("New started with caller identity required but no identity material")
 	}
 	if !strings.Contains(err.Error(), "caller identity") {
 		t.Errorf("error does not name the unsatisfiable setting: %v", err)

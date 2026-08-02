@@ -25,7 +25,7 @@ import (
 	runtimev1 "github.com/qunerve/qunerve/api/runtime/v1"
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/ipc"
-	"github.com/qunerve/qunerve/internal/compose"
+	"github.com/qunerve/qunerve/internal/compose/runtime"
 	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/natspki"
 	"github.com/qunerve/qunerve/internal/project"
@@ -73,7 +73,7 @@ func freeAddr(t *testing.T) string {
 // application's UDS client view of it.
 type peeringSidecar struct {
 	client   runtimev1.QunerveRuntimeClient
-	runtime  *compose.Runtime
+	runtime  *runtime.Runtime
 	peerAddr string
 }
 
@@ -121,12 +121,12 @@ func startPeeringSidecarWithPayloadLimit(t *testing.T, natsURL, nodeID string, m
 // exposed directly so TLS-enabled tests can supply their own
 // project.ResolvedPeering (with TLS set) without duplicating the
 // composition/UDS setup.
-func startPeeringSidecarFromConfig(t *testing.T, cfg *project.RuntimeConfig, opts ...compose.Option) *peeringSidecar {
+func startPeeringSidecarFromConfig(t *testing.T, cfg *project.RuntimeConfig, opts ...runtime.Option) *peeringSidecar {
 	t.Helper()
 	nodeID := cfg.NodeID
 	peerAddr := cfg.Peering.ListenAddr
 
-	rt, err := compose.NewRuntime(context.Background(), cfg, tracing.Identity{NodeID: nodeID}, opts...)
+	rt, err := runtime.New(context.Background(), cfg, tracing.Identity{NodeID: nodeID}, opts...)
 	if err != nil {
 		t.Fatalf("compose runtime %s: %v", nodeID, err)
 	}

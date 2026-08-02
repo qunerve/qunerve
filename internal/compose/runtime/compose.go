@@ -1,4 +1,4 @@
-package compose
+package runtime
 
 import (
 	"context"
@@ -16,14 +16,14 @@ import (
 	"github.com/qunerve/qunerve/internal/tracing"
 )
 
-// NewRuntime connects the broker, initializes tracing when enabled, and
+// New connects the broker, initializes tracing when enabled, and
 // wires the engine. cfg contains every credential and trust artifact already
 // resolved into memory, or no security material when security is disabled;
 // this function never reopens a security-material path. id names the
 // telemetry emitter — the daemon passes its node identity, the embedded
 // adapter passes the application's Info. On error, anything partially
 // constructed has been released.
-func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Identity, opts ...Option) (*Runtime, error) {
+func New(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Identity, opts ...Option) (*Runtime, error) {
 	var ro runtimeOptions
 	withInvocationBlock()(&ro)
 	for _, opt := range opts {
@@ -93,7 +93,7 @@ func NewRuntime(ctx context.Context, cfg *project.RuntimeConfig, id tracing.Iden
 	// its first watch attempt, so a startup failure still needs
 	// unwind's Close call to reach it — otherwise that worker leaks
 	// for the life of the process in a caller (e.g. the embedded SDK)
-	// that survives a failed NewRuntime.
+	// that survives a failed New.
 	rt.reconciler = reconciler
 	if err := reconciler.Start(ctx); err != nil {
 		rt.unwind()

@@ -9,7 +9,7 @@ import (
 
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/ipc"
-	"github.com/qunerve/qunerve/internal/compose"
+	"github.com/qunerve/qunerve/internal/compose/runtime"
 	iproject "github.com/qunerve/qunerve/internal/project"
 	"github.com/qunerve/qunerve/internal/tracing"
 	"github.com/qunerve/qunerve/test/natstest"
@@ -18,7 +18,7 @@ import (
 // TestCmdSidecarStartConnectsToRealBroker is the real, end-to-end proof
 // that a sidecar's declaration resolves all the way through to a working,
 // connected runtime — the same assembly runSidecarDaemon performs
-// (compose.NewRuntime → ipc.NewSidecarServer), driven directly here rather
+// (runtime.New → ipc.NewSidecarServer), driven directly here rather
 // than through runSidecarDaemon's blocking signal handler, which has no
 // clean way to stop from within the same test process.
 func TestCmdSidecarStartConnectsToRealBroker(t *testing.T) {
@@ -59,9 +59,9 @@ func TestCmdSidecarStartConnectsToRealBroker(t *testing.T) {
 		t.Fatalf("BuildRuntimeConfig: %v", err)
 	}
 
-	rt, err := compose.NewRuntime(context.Background(), rc, tracing.Identity{NodeID: rc.NodeID})
+	rt, err := runtime.New(context.Background(), rc, tracing.Identity{NodeID: rc.NodeID})
 	if err != nil {
-		t.Fatalf("compose.NewRuntime: %v", err)
+		t.Fatalf("runtime.New: %v", err)
 	}
 	defer rt.Close()
 

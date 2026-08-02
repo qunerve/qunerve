@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/compose"
+	"github.com/qunerve/qunerve/internal/compose/runtime"
 	"github.com/qunerve/qunerve/internal/config"
 	"github.com/qunerve/qunerve/internal/project"
 	"github.com/qunerve/qunerve/internal/tracing"
@@ -95,7 +95,7 @@ func NewClientFromConfigFile(path string) (qunerve.Client, error) {
 }
 
 func newClient(rc *project.RuntimeConfig, id tracing.Identity) (qunerve.Client, error) {
-	rt, err := compose.NewRuntime(context.Background(), rc, id)
+	rt, err := runtime.New(context.Background(), rc, id)
 	if err != nil {
 		return nil, fmt.Errorf("qunerve: embedded runtime: %w", err)
 	}
@@ -118,7 +118,7 @@ func identity(nodeID string, info qunerve.Info) tracing.Identity {
 }
 
 // resolve translates the positional broker URL and Options into the
-// resolved configuration compose.NewRuntime consumes, enforcing the same
+// resolved configuration runtime.New consumes, enforcing the same
 // rules minus the IPC socket path, which has no embedded equivalent, plus
 // the rule that the selected security source fixes the URL scheme, so the
 // two can never disagree.

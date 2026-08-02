@@ -1,4 +1,4 @@
-package compose
+package runtime
 
 import (
 	"bytes"

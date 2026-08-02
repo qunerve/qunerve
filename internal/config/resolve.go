@@ -10,7 +10,7 @@ import (
 )
 
 // Resolve converts the legacy file-path-based Config into the in-memory
-// RuntimeConfig consumed by compose.NewRuntime. It reads every referenced
+// RuntimeConfig consumed by runtime.New. It reads every referenced
 // security artifact once so runtime composition never reopens credential
 // files.
 //

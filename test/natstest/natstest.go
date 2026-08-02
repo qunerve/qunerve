@@ -20,7 +20,7 @@ import (
 // them for real), and returns the server's client URL. The server and its
 // store directory are cleaned up with t. The qunerve-control bucket is
 // NOT provisioned — use StartWithControlPlane for a server a
-// compose.NewRuntime-built runtime can actually start against, since
+// runtime.New-built runtime can actually start against, since
 // control-plane activation is unconditional.
 func Start(t *testing.T) string {
 	url, _ := StartStoppable(t)
@@ -74,7 +74,7 @@ func provisionCoreResources(t *testing.T, url string) {
 // StartWithControlPlane is Start plus provisioning the qunerve-control
 // bucket and status stream with the single-node-friendly replication a
 // test server can actually satisfy (R1) — every test that
-// builds a runtime through compose.NewRuntime needs this, not plain Start,
+// builds a runtime through runtime.New needs this, not plain Start,
 // because control-plane activation is unconditional.
 func StartWithControlPlane(t *testing.T) string {
 	t.Helper()
@@ -85,7 +85,7 @@ func StartWithControlPlane(t *testing.T) string {
 // StartStoppableWithControlPlane is StartStoppable plus provisioning the
 // qunerve-control bucket and status stream, for tests that need both a
 // broker they can take down mid-test and a runtime built through
-// compose.NewRuntime. It connects with a bare nats.go client rather than
+// runtime.New. It connects with a bare nats.go client rather than
 // internal/adapter/natsadapter, since this package is imported by
 // natsadapter's own internal tests and importing natsadapter back here
 // would be a cycle.

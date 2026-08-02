@@ -17,7 +17,7 @@ import (
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/ipc"
 	"github.com/qunerve/qunerve/internal/cliprocess"
-	"github.com/qunerve/qunerve/internal/compose"
+	"github.com/qunerve/qunerve/internal/compose/runtime"
 	iproject "github.com/qunerve/qunerve/internal/project"
 	"github.com/qunerve/qunerve/internal/tracing"
 )
@@ -216,7 +216,7 @@ func runSidecarDetached(projectDir, sidecarName, instanceName string) error {
 // pointer (see instanceTokenFlagName); a foreground invocation, never
 // tracked, gets a fresh one from the caller.
 func runSidecarDaemon(rc *iproject.RuntimeConfig, instanceID string) error {
-	rt, err := compose.NewRuntime(context.Background(), rc, tracing.Identity{NodeID: rc.NodeID, InstanceID: instanceID})
+	rt, err := runtime.New(context.Background(), rc, tracing.Identity{NodeID: rc.NodeID, InstanceID: instanceID})
 	if err != nil {
 		return fmt.Errorf("assemble runtime: %w", err)
 	}

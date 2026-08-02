@@ -1,4 +1,4 @@
-package compose
+package runtime
 
 import (
 	"context"
@@ -23,7 +23,7 @@ type Runtime struct {
 	Engine  engine.Engine
 	Tracing *tracing.Tracing
 	// InstanceID is this process's own launch identity, as given to
-	// NewRuntime — exposed so a caller can hand it back out over its own
+	// New — exposed so a caller can hand it back out over its own
 	// control surface (e.g. the Status RPC), letting a CLI managing
 	// tracked instances by PID confirm a live PID still belongs to the
 	// instance it started rather than a process the OS has since reused

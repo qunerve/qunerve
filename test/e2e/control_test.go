@@ -3,7 +3,7 @@
 // peering-server path, proving they surface the identical denial — the
 // exact property a decorator-only wrap that only ever saw peering's
 // inbound calls would fail to guarantee. Control-plane activation is
-// mandatory: every runtime built through compose.NewRuntime opens and
+// mandatory: every runtime built through runtime.New opens and
 // enforces it, so these tests provision the bucket and write real block.*
 // keys rather than injecting a test-only policy.
 package e2e
@@ -88,7 +88,7 @@ func provisionControlBucket(t *testing.T, natsURL string) *natsadapter.NatsAdapt
 }
 
 // seedServiceBlock writes a real block.service.<name> denial rule — this
-// test never injects a fake policy, since compose.NewRuntime does not
+// test never injects a fake policy, since runtime.New does not
 // accept one.
 func seedServiceBlock(t *testing.T, a *natsadapter.NatsAdapter, serviceName string) {
 	t.Helper()

@@ -13,7 +13,7 @@ import (
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/ipc"
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
-	"github.com/qunerve/qunerve/internal/compose"
+	"github.com/qunerve/qunerve/internal/compose/runtime"
 	"github.com/qunerve/qunerve/internal/core/engine"
 	"github.com/qunerve/qunerve/internal/core/payload"
 	"github.com/qunerve/qunerve/internal/natspki"
@@ -26,7 +26,7 @@ import (
 
 // startSidecar assembles a full sidecar and returns an SDK Client connected
 // to it — the exact setup an application uses in sidecar mode.
-// runtimeStatus is the harness's stand-in for compose.Runtime as the
+// runtimeStatus is the harness's stand-in for runtime.Runtime as the
 // adapter's status source.
 type runtimeStatus struct{ policy payload.Policy }
 
@@ -145,7 +145,7 @@ func TestSidecarCallerIdentityReachesHandler(t *testing.T) {
 func startSigningSidecar(t *testing.T, natsURL, nodeID string, info qunerve.Info) qunerve.Client {
 	t.Helper()
 
-	rt, err := compose.NewRuntime(context.Background(), &project.RuntimeConfig{
+	rt, err := runtime.New(context.Background(), &project.RuntimeConfig{
 		NodeID:              nodeID,
 		BrokerType:          "nats",
 		BrokerURL:           natsURL,

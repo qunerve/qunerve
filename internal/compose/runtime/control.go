@@ -1,4 +1,4 @@
-package compose
+package runtime
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 // site, and this is invocation block's.
 const InvocationBlockMaxDisconnected = 60 * time.Second
 
-// Option configures optional NewRuntime behavior not driven by cfg alone.
+// Option configures optional New behavior not driven by cfg alone.
 type Option func(*runtimeOptions)
 
 type runtimeOptions struct {
@@ -30,11 +30,11 @@ type runtimeOptions struct {
 
 // withInvocationBlock supplies the invocation-block feature's own resolver
 // and policy to the reconciliation mechanism. Unexported and argument-free:
-// activation is mandatory, so NewRuntime applies this to itself
+// activation is mandatory, so New applies this to itself
 // unconditionally rather than a caller selecting it — and this feature has
 // no runtime-scoped rules, so there is no per-call value to parameterize it
 // with. controlPolicy is set to the feature's own AdmissionPolicy here, not
-// yet wrapped in a FreshnessGuard — NewRuntime does that once it has built
+// yet wrapped in a FreshnessGuard — New does that once it has built
 // the shared clock both the guard and the reconciler must agree on.
 func withInvocationBlock() Option {
 	return func(o *runtimeOptions) {

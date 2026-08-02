@@ -1,4 +1,4 @@
-package compose
+package runtime
 
 import (
 	"fmt"
@@ -16,7 +16,7 @@ import (
 // The material is taken from cfg.Identity rather than from the peering block,
 // so a broker-only sidecar signs its invocations too. A sidecar that cannot
 // sign is a deliberate outcome only where assertions are not required; where
-// they are, NewRuntime refuses to start rather than emit calls no callee can
+// they are, New refuses to start rather than emit calls no callee can
 // attribute.
 func resolveCallerIdentity(cfg *project.RuntimeConfig) (*callerid.Signer, engine.CallerVerifier, error) {
 	if cfg.Identity == nil {

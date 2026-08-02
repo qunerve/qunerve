@@ -14,7 +14,7 @@ import (
 // RuntimeConfig combines the file schema's deployment-wide and per-sidecar
 // fields with every credential and trust artifact produced by the scoped
 // project loader, held in memory
-// and never written. compose.NewRuntime consumes this rather than a file
+// and never written. runtime.New consumes this rather than a file
 // path, so nothing downstream of it ever re-derives an auth-material
 // location on its own.
 type RuntimeConfig struct {
@@ -96,11 +96,11 @@ var ErrRuntimeConfig = errors.New("cannot build a runtime configuration")
 
 // BuildRuntimeConfig combines a Resolved project — produced by Load with
 // SidecarScope(sidecar.Node.ID) — with that sidecar's own declaration into
-// the configuration compose.NewRuntime consumes. now is the reference time
+// the configuration runtime.New consumes. now is the reference time
 // for the embedded-certificate re-verification this performs; Load has
 // already verified the badge as a whole, but neither its client nor its
 // peering certificate survives that call as a value, so recovering the
-// tls.Certificate to hand to compose.NewRuntime means verifying it again.
+// tls.Certificate to hand to runtime.New means verifying it again.
 //
 // sidecar is trusted only after validate() and a name match against the
 // badge Load actually resolved: nothing prevents a caller from passing a
@@ -111,7 +111,7 @@ var ErrRuntimeConfig = errors.New("cannot build a runtime configuration")
 // It is also the one place a sidecar's own peering.enabled is cross-checked
 // against what the domain actually issued: a sidecar wanting peering in a
 // domain whose policy does not issue peering identities is refused here,
-// by name, rather than left to fail opaquely inside compose.NewRuntime.
+// by name, rather than left to fail opaquely inside runtime.New.
 func BuildRuntimeConfig(resolved *Resolved, sidecar SidecarConfig, now time.Time) (*RuntimeConfig, error) {
 	if err := sidecar.validate(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrRuntimeConfig, err)
@@ -120,7 +120,7 @@ func BuildRuntimeConfig(resolved *Resolved, sidecar SidecarConfig, now time.Time
 	// per-sidecar, so this is the first point both are known: a sidecar
 	// whose peering bound cannot carry the deployment's payloads is
 	// refused by name here rather than resolving to a silently smaller
-	// limit inside compose.NewRuntime.
+	// limit inside runtime.New.
 	if sidecar.Peering.Enabled && sidecar.Peering.MaxMessageBytes != 0 {
 		if err := payload.ValidateConfigured(
 			int64(resolved.Deployment.effectiveMaxPayloadBytes()),
