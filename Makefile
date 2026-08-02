@@ -1,9 +1,9 @@
 GOPATH_BIN := $(shell go env GOPATH)/bin
 export PATH := $(GOPATH_BIN):$(PATH)
 
-.PHONY: all generate check test build e2e engine-import-check lifecycle-import-check test-lifecycle-import-check-fails auth-import-check setup-import-check sdk-import-check coverage coverage-check clean
+.PHONY: all generate check test build e2e engine-import-check lifecycle-import-check test-lifecycle-import-check-fails auth-import-check setup-import-check test-setup-import-check-fails sdk-import-check coverage coverage-check clean
 
-all: proto build test lifecycle-import-check test-lifecycle-import-check-fails
+all: proto build test lifecycle-import-check test-lifecycle-import-check-fails setup-import-check test-setup-import-check-fails
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -103,10 +103,10 @@ auth-import-check:
 		echo "auth-import-check OK — $$checked project-side package tree(s) verified"; \
 	fi
 
-# Local-root coordination: internal/localroot stages a common local Qunerve
-# root containing both project/ and, when local auth is used, auth/. That
-# is exactly the reach auth-import-check exists to keep out of
-# PROJECT_SIDE, so internal/localroot is the one explicit, privileged
+# Local-root coordination: internal/compose/localroot stages a common local
+# Qunerve root containing both project/ and, when local auth is used, auth/.
+# That is exactly the reach auth-import-check exists to keep out of
+# PROJECT_SIDE, so internal/compose/localroot is the one explicit, privileged
 # exception for that boundary — it must actually reach both
 # internal/project and authority material (internal/auth/workspace),
 # and PROJECT_SIDE must not reach it, which would reopen the same hole
@@ -114,18 +114,19 @@ auth-import-check:
 #
 # This only re-asserts the exception against PROJECT_SIDE, the boundary
 # auth-import-check already names. It does not audit every production
-# package in the module, so it does not by itself prove internal/localroot
-# is the only package anywhere that reaches both dependencies — a new
-# package elsewhere importing both directly would not be caught here.
-SETUP_COORDINATOR := github.com/qunerve/qunerve/internal/localroot
+# package in the module, so it does not by itself prove
+# internal/compose/localroot is the only package anywhere that reaches both
+# dependencies — a new package elsewhere importing both directly would not
+# be caught here.
+SETUP_COORDINATOR := github.com/qunerve/qunerve/internal/compose/localroot
 
 setup-import-check:
-	@deps=$$(go list -deps ./internal/localroot) || { echo 'setup-import-check FAILED — cannot resolve ./internal/localroot'; exit 1; }; \
+	@deps=$$(go list -deps ./internal/compose/localroot) || { echo 'setup-import-check FAILED — cannot resolve ./internal/compose/localroot'; exit 1; }; \
 	missing=""; \
 	echo "$$deps" | grep -q 'github.com/qunerve/qunerve/internal/project' || missing="$$missing internal/project"; \
 	echo "$$deps" | grep -q 'github.com/qunerve/qunerve/internal/auth/workspace' || missing="$$missing internal/auth/workspace"; \
 	if [ -n "$$missing" ]; then \
-		echo "setup-import-check FAILED — internal/localroot does not reach:$$missing"; exit 1; \
+		echo "setup-import-check FAILED — internal/compose/localroot does not reach:$$missing"; exit 1; \
 	fi; \
 	for pkg in $(PROJECT_SIDE); do \
 		go list $$pkg >/dev/null 2>&1 || continue; \
@@ -136,7 +137,23 @@ setup-import-check:
 			echo "$$bad"; exit 1; \
 		fi; \
 	done; \
-	echo "setup-import-check OK — internal/localroot coordinates, project-side code does not import it"
+	echo "setup-import-check OK — internal/compose/localroot coordinates, project-side code does not import it"
+
+# setup-import-check names SETUP_COORDINATOR as a literal path, so a move
+# that forgets it leaves the target passing while guarding nothing — silent,
+# and worse than a compile error. This proves the literal still matches by
+# making a project-side package import the coordinator and requiring the
+# check to reject it. cmd/qunerve/ctl is used rather than internal/project
+# because the coordinator imports internal/project, and the resulting cycle
+# would fail the check for the wrong reason.
+test-setup-import-check-fails:
+	@trap 'rm -f cmd/qunerve/ctl/forbidden_import_test_dummy.go' EXIT; \
+	printf 'package ctl\n\nimport _ "%s"\n' '$(SETUP_COORDINATOR)' > cmd/qunerve/ctl/forbidden_import_test_dummy.go; \
+	if make setup-import-check >/dev/null 2>&1; then \
+		echo "test-setup-import-check-fails FAILED: check passed despite a project-side import of the setup coordinator"; exit 1; \
+	else \
+		echo "test-setup-import-check-fails OK (correctly caught forbidden import)"; \
+	fi
 
 # SDK dependency split: the SDK root package is contract-only — no gRPC,
 # generated protocol packages, or runtime internals. Sidecar applications

@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qunerve/qunerve/internal/localroot"
+	"github.com/qunerve/qunerve/internal/compose/localroot"
 )
 
 // InitUsage is the one-line summary main prints for `qunerve init`.

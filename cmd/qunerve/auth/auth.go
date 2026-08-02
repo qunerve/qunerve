@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/qunerve/qunerve/internal/localroot"
+	"github.com/qunerve/qunerve/internal/compose/localroot"
 )
 
 // Usage is the one-line summary main prints for `qunerve auth`.

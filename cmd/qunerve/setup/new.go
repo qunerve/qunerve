@@ -1,6 +1,6 @@
 // Package setup implements `qunerve new` and `qunerve init`, the two
 // project-creation entry points into the local Qunerve directory layout.
-// Both call internal/localroot, the one package allowed to reach both
+// Both call internal/compose/localroot, the one package allowed to reach both
 // internal/project and authority material.
 package setup
 
@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/qunerve/qunerve/internal/localroot"
+	"github.com/qunerve/qunerve/internal/compose/localroot"
 )
 
 // NewUsage is the one-line summary main prints for `qunerve new`.
