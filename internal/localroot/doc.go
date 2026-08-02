@@ -10,7 +10,7 @@
 // so would give it that reach indirectly. Composing the two is the whole
 // reason this package exists, so the exception stops here.
 //
-// Every mutation of one Qunerve root runs under internal/fstx's transaction
+// Every mutation of one Qunerve root runs under internal/infra/fstx's transaction
 // lock, so two setup commands targeting the same root never interleave.
 // Building an entirely new root stages its complete content beside the
 // target path and reveals it with one rename; a failure before that rename

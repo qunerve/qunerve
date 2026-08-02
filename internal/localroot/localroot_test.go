@@ -493,7 +493,7 @@ func TestInitializeRefusesAWrongTypedQunerveDirBeforeAnyWrite(t *testing.T) {
 }
 
 // TestNewConcurrentFirstCreationPublishesExactlyOneRoot is the
-// interruption/concurrency case internal/fstx exists to make safe: two
+// interruption/concurrency case internal/infra/fstx exists to make safe: two
 // callers racing qunerve new against the same absent root must not corrupt
 // each other's work. Exactly one publishes root; the other observes it
 // afterward through the ordinary existing-root refusal path, since a plain
@@ -542,7 +542,7 @@ func TestNewConcurrentFirstCreationPublishesExactlyOneRoot(t *testing.T) {
 
 // TestNewRefusesASymlinkedTarget proves the transaction primitive's
 // symlink refusal is reachable through the public New entry point, not
-// only internal/fstx's own unit tests.
+// only internal/infra/fstx's own unit tests.
 func TestNewRefusesASymlinkedTarget(t *testing.T) {
 	app := newApplicationDir(t, "amazon")
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere")

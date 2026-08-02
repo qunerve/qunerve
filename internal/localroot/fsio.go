@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/qunerve/qunerve/internal/auth/layout"
-	"github.com/qunerve/qunerve/internal/fstx"
+	"github.com/qunerve/qunerve/internal/infra/fstx"
 )
 
 // defaultChildName is the Qunerve child directory name New and NewAuth use
