@@ -16,7 +16,7 @@ import (
 	"github.com/qunerve/qunerve/internal/adapter/natsadapter"
 	ibroker "github.com/qunerve/qunerve/internal/broker"
 	"github.com/qunerve/qunerve/internal/broker/lifecycle"
-	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/infra/cliprocess"
 	"github.com/qunerve/qunerve/internal/ports"
 	iproject "github.com/qunerve/qunerve/internal/project"
 )

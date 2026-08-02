@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/infra/cliprocess"
 	"github.com/qunerve/qunerve/internal/infra/clitest"
 )
 

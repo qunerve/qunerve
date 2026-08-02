@@ -49,7 +49,7 @@ engine-import-check:
 lifecycle-import-check:
 	@deps=$$(go list -deps ./internal/broker/lifecycle) || { echo 'lifecycle-import-check FAILED — cannot resolve ./internal/broker/lifecycle'; exit 1; }; \
 	pkgdeps=$$(echo "$$deps" | grep -v 'github.com/qunerve/qunerve/internal/broker/lifecycle$$'); \
-	bad=$$(echo "$$pkgdeps" | grep -E 'github.com/qunerve/qunerve/internal/cliprocess|github.com/qunerve/qunerve/internal/broker|github.com/qunerve/qunerve/internal/project|github.com/qunerve/qunerve/internal/adapter|github.com/qunerve/qunerve/api|google.golang.org/grpc|github.com/nats-io/nats-server|github.com/nats-io/nats\.go|github.com/golang-jwt/jwt|github.com/nats-io/jwt/v2|github.com/nats-io/nkeys|gopkg\.in/yaml|^os/exec$$|^os/signal$$|^golang.org/x/sys/unix$$|github.com/qunerve/qunerve/cmd/qunerve' || true); \
+	bad=$$(echo "$$pkgdeps" | grep -E 'github.com/qunerve/qunerve/internal/infra/cliprocess|github.com/qunerve/qunerve/internal/broker|github.com/qunerve/qunerve/internal/project|github.com/qunerve/qunerve/internal/adapter|github.com/qunerve/qunerve/api|google.golang.org/grpc|github.com/nats-io/nats-server|github.com/nats-io/nats\.go|github.com/golang-jwt/jwt|github.com/nats-io/jwt/v2|github.com/nats-io/nkeys|gopkg\.in/yaml|^os/exec$$|^os/signal$$|^golang.org/x/sys/unix$$|github.com/qunerve/qunerve/cmd/qunerve' || true); \
 	direct_sys=$$(go list -f '{{join .Imports "\n"}}' ./internal/broker/lifecycle | grep -E '^syscall$$' || true); \
 	bad="$$bad$$direct_sys"; \
 	if [ -n "$$bad" ] && [ "$$bad" != "" ]; then \

@@ -16,8 +16,8 @@ import (
 
 	"github.com/qunerve/qunerve/internal/adapter/grpcadapter"
 	"github.com/qunerve/qunerve/internal/adapter/ipc"
-	"github.com/qunerve/qunerve/internal/cliprocess"
 	"github.com/qunerve/qunerve/internal/compose/runtime"
+	"github.com/qunerve/qunerve/internal/infra/cliprocess"
 	iproject "github.com/qunerve/qunerve/internal/project"
 	"github.com/qunerve/qunerve/internal/tracing"
 )

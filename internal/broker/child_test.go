@@ -15,11 +15,11 @@ import (
 	"time"
 
 	brokerv1 "github.com/qunerve/qunerve/api/broker/v1"
-	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/infra/cliprocess"
 )
 
 // setRunDir isolates cliprocess.BaseDir to a fresh temp directory per
-// test, mirroring internal/cliprocess's own test helper — broker child
+// test, mirroring internal/infra/cliprocess's own test helper — broker child
 // tests must never touch a real ~/.qunerve/run.
 func setRunDir(t *testing.T) {
 	t.Helper()

@@ -25,7 +25,7 @@ import (
 // the domain side. It never resolves security material and performs no
 // I/O; it only names paths, the same way every other accessor in this
 // codebase's layout types does. Launch identifiers, PID tracking, and
-// stale-vs-live judgment belong to internal/cliprocess's own typed
+// stale-vs-live judgment belong to internal/infra/cliprocess's own typed
 // registration, not here — Workspace is purely the filesystem layout
 // underneath them.
 type Workspace struct {
@@ -85,7 +85,7 @@ func (w Workspace) PIDPath() string { return filepath.Join(w.BrokerDir(), "broke
 
 // RunDir is `.qunerve/run/`: generated runtime artifacts regenerated on
 // every start, never the durable state BrokerDir holds. Not to be
-// confused with internal/cliprocess's own run directory
+// confused with internal/infra/cliprocess's own run directory
 // (cliprocess.BaseDir, rooted at the user's home directory) — the two
 // share a name by coincidence, not by sharing a path; this one is always
 // project-relative.

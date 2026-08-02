@@ -86,7 +86,7 @@ git diff --check
 Use the race detector for concurrency or lifecycle changes:
 
 ```console
-go test -race -count=2 ./internal/broker/... ./internal/cliprocess/... ./cmd/qunerve/broker/...
+go test -race -count=2 ./internal/broker/... ./internal/infra/cliprocess/... ./cmd/qunerve/broker/...
 ```
 
 ## Pull requests

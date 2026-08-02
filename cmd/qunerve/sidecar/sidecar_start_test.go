@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/infra/cliprocess"
 	"github.com/qunerve/qunerve/internal/infra/clitest"
 )
 
 // processAlive reports whether pid names a running process, via the same
-// signal-0 liveness probe internal/cliprocess uses internally (it is not
+// signal-0 liveness probe internal/infra/cliprocess uses internally (it is not
 // exported, so this test rebuilds the one-line check locally).
 func processAlive(pid int) bool {
 	return syscall.Kill(pid, 0) == nil

@@ -18,7 +18,7 @@ import (
 
 	brokerv1 "github.com/qunerve/qunerve/api/broker/v1"
 	"github.com/qunerve/qunerve/internal/broker/lifecycle"
-	"github.com/qunerve/qunerve/internal/cliprocess"
+	"github.com/qunerve/qunerve/internal/infra/cliprocess"
 	iproject "github.com/qunerve/qunerve/internal/project"
 )
 

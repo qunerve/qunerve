@@ -21,7 +21,7 @@
 // or reaches into a security domain's authority/ subtree.
 //
 // The parent CLI (cmd/qunerve/broker) claims and finalizes every launch
-// as a typed KindBroker registration through internal/cliprocess
+// as a typed KindBroker registration through internal/infra/cliprocess
 // (ClaimBroker/FinalizeBroker), carrying this package's Workspace paths,
 // ConfigDigest, and DeploymentSecurityIdentity alongside the launch
 // identifier that registration mints. RunChild (child.go), the hidden
