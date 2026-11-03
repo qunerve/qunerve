@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"google.golang.org/grpc"
 
@@ -14,9 +15,19 @@ import (
 	"github.com/qunerve/qunerve/internal/core/payload"
 )
 
+// defaultDrainTimeout bounds how long Stop waits for in-flight RPCs before
+// closing the connections that remain. Long-lived streams — Subscribe and
+// Serve — end only when their application disconnects, so an unbounded
+// graceful drain lets any connected application hold the sidecar open
+// indefinitely. It stays well inside the supervisor's stop timeout
+// (cmd/qunerve/sidecar stopTimeout), so `sidecar stop` succeeds without
+// --force.
+const defaultDrainTimeout = 5 * time.Second
+
 type SidecarServer struct {
-	grpcServer *grpc.Server
-	socketPath string
+	grpcServer   *grpc.Server
+	socketPath   string
+	drainTimeout time.Duration
 }
 
 func NewSidecarServer(socketPath string, impl runtimev1.QunerveRuntimeServer) *SidecarServer {
@@ -31,8 +42,9 @@ func NewSidecarServer(socketPath string, impl runtimev1.QunerveRuntimeServer) *S
 	runtimev1.RegisterQunerveRuntimeServer(srv, impl)
 
 	return &SidecarServer{
-		grpcServer: srv,
-		socketPath: socketPath,
+		grpcServer:   srv,
+		socketPath:   socketPath,
+		drainTimeout: defaultDrainTimeout,
 	}
 }
 
@@ -78,8 +90,22 @@ func (s *SidecarServer) Start() error {
 }
 
 // Stop gracefully drains in-flight RPCs, stops the server, and removes the
-// socket file. Safe to call from a signal handler goroutine.
+// socket file. Streams still open after the drain timeout are closed, and
+// their applications observe the connection ending. Safe to call from a
+// signal handler goroutine.
 func (s *SidecarServer) Stop() {
-	s.grpcServer.GracefulStop()
+	drained := make(chan struct{})
+	go func() {
+		s.grpcServer.GracefulStop()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(s.drainTimeout):
+		// Stop closes every remaining connection, which also releases the
+		// GracefulStop still waiting on them.
+		s.grpcServer.Stop()
+		<-drained
+	}
 	_ = os.Remove(s.socketPath)
 }

@@ -142,17 +142,7 @@ func startPeeringSidecarFromConfig(t *testing.T, cfg *project.RuntimeConfig, opt
 	srv := ipc.NewSidecarServer(socketPath, grpcadapter.NewGrpcAdapter(rt.Engine, rt.Tracing, rt, rt.InstanceID))
 	go srv.Start() //nolint:errcheck // Stop drains it in cleanup
 	t.Cleanup(srv.Stop)
-
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if _, err := os.Stat(socketPath); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("sidecar socket never bound")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitForListener(t, socketPath)
 
 	conn, err := grpc.NewClient("unix://"+socketPath,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),

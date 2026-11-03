@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,17 +44,7 @@ func startSidecar(t *testing.T, natsURL string) runtimev1.QunerveRuntimeClient {
 	srv := ipc.NewSidecarServer(socketPath, grpcadapter.NewGrpcAdapter(engine.NewEngine(driver, driver.StateStore()), nil, nil, ""))
 	go srv.Start() //nolint:errcheck // Stop drains it in cleanup
 	t.Cleanup(srv.Stop)
-
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if _, err := os.Stat(socketPath); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("sidecar socket never bound")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitForListener(t, socketPath)
 
 	conn, err := grpc.NewClient("unix://"+socketPath,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -63,6 +54,25 @@ func startSidecar(t *testing.T, natsURL string) runtimev1.QunerveRuntimeClient {
 	}
 	t.Cleanup(func() { conn.Close() })
 	return runtimev1.NewQunerveRuntimeClient(conn)
+}
+
+// waitForListener blocks until socketPath accepts a connection. The socket
+// file appears at bind, a moment before the listener is ready, so waiting
+// for the file alone lets the first RPC meet "connection refused" under load.
+func waitForListener(t *testing.T, socketPath string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		conn, err := net.DialTimeout("unix", socketPath, 100*time.Millisecond)
+		if err == nil {
+			conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("sidecar socket never accepted a connection: %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // serveEcho registers serviceName on the given sidecar client and answers

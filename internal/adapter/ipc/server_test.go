@@ -3,6 +3,7 @@ package ipc
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,14 +49,23 @@ func startServer(t *testing.T, socketPath string) {
 		}
 	})
 
-	// Wait for the socket to be bound.
+	waitForListener(t, socketPath)
+}
+
+// waitForListener blocks until socketPath accepts a connection. The socket
+// file appears at bind, a moment before the listener is ready, so waiting
+// for the file alone lets the first RPC meet "connection refused" under load.
+func waitForListener(t *testing.T, socketPath string) {
+	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if _, err := os.Stat(socketPath); err == nil {
+		conn, err := net.DialTimeout("unix", socketPath, 100*time.Millisecond)
+		if err == nil {
+			conn.Close()
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("socket was never bound")
+			t.Fatalf("socket never accepted a connection: %v", err)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -134,6 +144,72 @@ func TestStopBeforeServeIsClean(t *testing.T) {
 	}
 }
 
+// subscribedServer holds every Subscribe stream open until its context
+// ends, as the runtime's own Subscribe does, and reports each one as it
+// starts.
+type subscribedServer struct {
+	runtimev1.UnimplementedQunerveRuntimeServer
+	started chan struct{}
+}
+
+func (s subscribedServer) Subscribe(_ *runtimev1.SubscribeRequest, stream runtimev1.QunerveRuntime_SubscribeServer) error {
+	s.started <- struct{}{}
+	<-stream.Context().Done()
+	return nil
+}
+
+// TestStopDoesNotWaitOnConnectedSubscriber proves a long-lived stream from a
+// still-connected application cannot hold the sidecar open: Stop closes it
+// once the drain timeout passes instead of waiting for the application to
+// leave.
+func TestStopDoesNotWaitOnConnectedSubscriber(t *testing.T) {
+	socketPath := shortSocketPath(t)
+	impl := subscribedServer{started: make(chan struct{}, 1)}
+	srv := NewSidecarServer(socketPath, impl)
+	srv.drainTimeout = 50 * time.Millisecond
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Start() }()
+	waitForListener(t, socketPath)
+
+	conn, err := grpc.NewClient("unix://"+socketPath,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("dial UDS: %v", err)
+	}
+	defer conn.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream, err := runtimev1.NewQunerveRuntimeClient(conn).Subscribe(ctx, &runtimev1.SubscribeRequest{Topic: "orders"})
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	select {
+	case <-impl.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Subscribe never reached the server")
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		srv.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Stop is still waiting on a connected subscriber")
+	}
+
+	if err := <-errCh; err != nil {
+		t.Errorf("Start returned: %v", err)
+	}
+	if _, err := stream.Recv(); err == nil {
+		t.Error("subscriber stream still open after Stop")
+	}
+}
+
 func TestSocketPermissionsAndCleanup(t *testing.T) {
 	socketPath := shortSocketPath(t)
 
@@ -146,22 +222,23 @@ func TestSocketPermissionsAndCleanup(t *testing.T) {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Start() }()
 
+	// Start tightens permissions just after binding, so the socket briefly
+	// exists with umask permissions; wait for the tightened mode rather than
+	// sampling the first socket that appears.
 	deadline := time.Now().Add(2 * time.Second)
-	var info os.FileInfo
 	for {
-		var err error
-		info, err = os.Stat(socketPath)
-		if err == nil && info.Mode()&os.ModeSocket != 0 {
+		info, err := os.Stat(socketPath)
+		isSocket := err == nil && info.Mode()&os.ModeSocket != 0
+		if isSocket && info.Mode().Perm() == 0o700 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("socket was never bound")
+			if !isSocket {
+				t.Fatal("socket was never bound")
+			}
+			t.Fatalf("socket permissions = %o, want 700", info.Mode().Perm())
 		}
 		time.Sleep(5 * time.Millisecond)
-	}
-
-	if perm := info.Mode().Perm(); perm != 0o700 {
-		t.Errorf("socket permissions = %o, want 700", perm)
 	}
 
 	srv.Stop()
